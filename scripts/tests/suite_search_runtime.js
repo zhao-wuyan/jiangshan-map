@@ -1168,7 +1168,15 @@ async function runSearchRuntimeSuite(ctx) {
             assert.strictEqual(pData.total, 20);
             assert.strictEqual(pData.maxTotal, 100);
             assert.strictEqual(pData.items.length, 1);
-            assert(pData.best && pData.rankTitle, `Poster metadata missing for ${loc}`);
+            assert(pData.best && pData.rankTitle && pData.sealText, `Poster metadata missing for ${loc}`);
+            assert.strictEqual(pData.worst, null, `Single-round worst should be null for ${loc}`);
+            const finishSummary = qCtrl._formatChallengeFinishSummary();
+            assert(
+              loc === 'en'
+                ? finishSummary.includes('Pinpoint') && finishSummary.includes('Scorecard poster ready.')
+                : finishSummary.includes('0 km'),
+              `Finish summary missing best pin hook for ${loc}: ${finishSummary}`
+            );
             assert(
               loc === 'en'
                 ? pData.items[0].dynEn && !/[\u4e00-\u9fff]/.test(pData.items[0].dynEn + pData.items[0].ancEn)
@@ -1207,12 +1215,21 @@ async function runSearchRuntimeSuite(ctx) {
             `Expected smooth intermediate score 17..19 near 140 km, got ${qCtrl.challenge.lastKm} km / ${qCtrl.challenge.lastPts} pts`
           );
           qCtrl.challenge.answered = false;
+          qCtrl.challenge.index = 1;
           const [farX, farY] = qCtrl.projector.toScreen(c0[0] + 10, c0[1] + 6);
           qCtrl._evaluateLocateClick(farX, farY);
           assert.strictEqual(
             qCtrl.challenge.lastPts,
             0,
             `Expected distant miss (>750 km) to score 0, got ${qCtrl.challenge.lastKm} km / ${qCtrl.challenge.lastPts} pts`
+          );
+          const multiData = sandbox.window.JiangshanQuizPoster.buildPosterData(qCtrl);
+          assert(
+            multiData.best &&
+              multiData.worst &&
+              multiData.worst.km > multiData.best.km &&
+              multiData.sealText === '江湖行客',
+            `Expected multi-round poster data to track best/worst/sealText, got ${JSON.stringify(multiData)}`
           );
           // A round must open on a year in which its place is still on the map
           // (the map hides a settlement once year >= vanish).
@@ -1743,12 +1760,23 @@ async function runSearchRuntimeSuite(ctx) {
           ctrl._polityRulers(ctrl._resolvePolity('宋', 450)).startsWith('武帝 → 少帝 → 文帝'),
           `Liu Song rulers must derive from monarchPrefix era spans, got ${ctrl._polityRulers(ctrl._resolvePolity('宋', 450))}`
         );
-        const ccDesc = ctrl._resolvePolity('曹操', 205);
+        for (const [title, yr, expKey] of [
+          ['曹操', 205, 'caowei'],
+          ['孙策', 198, 'sunwu'],
+          ['沙州归义军', 920, 'guiyijun'],
+          ['党项（定难军）', 900, 'xixia'],
+          ['西凉', 405, 'xiliang_li'],
+          ['清源军', 965, 'qingyuanjun'],
+        ]) {
+          const r = ctrl._resolvePolity(title, yr);
+          assert(r.curated && r.key === expKey, `Title "${title}" at ${yr} must resolve to ${expKey}, got ${r.key}`);
+        }
+        const dzDesc = ctrl._resolvePolity('董卓', 191);
         assert(
-          !ccDesc.curated && ccDesc.from === 189 && ccDesc.to === 219 && ccDesc.keywords.includes('曹操'),
-          `Uncurated warlord must derive its on-map span 189–219 and name keyword, got ${JSON.stringify(ccDesc)}`
+          !dzDesc.curated && dzDesc.from === 189 && dzDesc.to === 195 && dzDesc.keywords.includes('董卓'),
+          `Uncurated warlord must derive its on-map span 189–195 and name keyword, got ${JSON.stringify(dzDesc)}`
         );
-        assert(ctrl._polityEvents(ccDesc).length >= 5, 'Uncurated warlord must still surface related events');
+        assert(ctrl._polityEvents(dzDesc).length >= 3, 'Uncurated warlord must still surface related events');
         assert(
           ctrl._polityEvents(ctrl._resolvePolity('吐蕃', 750)).some((e) => e.year === 822),
           'Tubo polity events must include the 822 Changqing Treaty'
@@ -4098,10 +4126,10 @@ async function runSearchRuntimeSuite(ctx) {
         FakeApp,
         beacons,
         runTimers: () => timers.splice(0).forEach((fn) => fn()),
-        click: (props) =>
-          fire(listeners.document, 'click', {
-            target: { dataset: {}, classList: [], tagName: 'BUTTON', parentElement: null, closest() { return this; }, ...props },
-          }),
+        click: (props) => {
+          const el = { dataset: {}, classList: [], tagName: 'BUTTON', parentElement: null, closest() { return el; }, ...props };
+          return fire(listeners.document, 'click', { target: el });
+        },
         flush: () => {
           beacons.length = 0;
           fire(listeners.window, 'pagehide');
@@ -4221,9 +4249,37 @@ async function runSearchRuntimeSuite(ctx) {
     app._revealScrubberYear();
     app.challenge = null;
 
+    // Revisiting a dynasty already seen in this session must not recount, while
+    // deliberately returning to the initial landing dynasty counts once.
+    app.dynastyIdx = 1;
+    app._revealScrubberYear();
+    app.dynastyIdx = 0;
+    app._revealScrubberYear();
+    app.dynastyIdx = 3;
+    app._revealScrubberYear();
+    app.dynastyIdx = 0;
+    app._revealScrubberYear();
+
     t.click({ id: 'act-step-next' });
     t.click({ id: 'act-step-next' });
-    t.click({ tagName: 'DIV', classList: ['is-active', 'band-cell'] });
+    t.click({ tagName: 'DIV', classList: ['is-active', 'key-entry'] });
+    // Ignored close/clear/duplicate buttons and clicks outside app containers must be dropped.
+    for (const ignoredId of ['act-close-genealogy', 'act-challenge', 'act-clear-search']) {
+      t.click({ id: ignoredId });
+    }
+    for (const ignoredCls of ['band-cell', 'ep-close', 'tt-trace-btn']) {
+      t.click({ tagName: 'DIV', classList: ['is-active', ignoredCls] });
+    }
+    const extEl = {
+      id: 'ext-injected-btn',
+      dataset: {},
+      classList: [],
+      tagName: 'BUTTON',
+      closest: (sel) => (sel.includes('#atlas-shell') ? null : extEl),
+    };
+    t.click({
+      closest: (sel) => (sel.includes('#atlas-shell') ? null : extEl),
+    });
     t.click({ tagName: 'LI', parentElement: { closest: () => ({ id: 'milestone-list' }) } });
     t.click({ tagName: 'A', dataset: { track: 'lnk-story-topic' } });
     t.click({ tagName: 'A', dataset: { track: 'lnk-person-topic' } });
@@ -4239,11 +4295,12 @@ async function runSearchRuntimeSuite(ctx) {
         'feat/person:sushi': 1,
         'feat/multi:dufu.libai': 1,
         'feat/story:anshi': 1,
+        'feat/dyn:zhanguo': 1,
         'feat/dyn:tang': 1,
         'feat/dyn:ming': 1,
         'btn/act-return-person': 1,
         'btn/act-step-next': 2,
-        'btn/c.band-cell': 1,
+        'btn/c.key-entry': 1,
         'btn/li.milestone-list': 1,
         'btn/lnk-story-topic': 1,
         'btn/lnk-person-topic': 1,
