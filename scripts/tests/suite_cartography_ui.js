@@ -1628,7 +1628,6 @@ async function runCartographyUiSuite(ctx) {
         _measureMilestoneBalloonSize: () => {},
         _positionMilestoneBalloon: () => {},
         _positionScrubberBubble: () => {},
-        _syncScrubberNavigator: () => {},
       });
       delete eraCtrl.snapshots[snap494Key];
       eraCtrl._syncAutoMilestoneBalloon(nanbei);
@@ -1994,7 +1993,7 @@ async function runCartographyUiSuite(ctx) {
     assert.strictEqual(ctrl.year, y200, 'pointercancel must discard any un-flushed move');
   }
 
-  // CUJ 29b: Timeline edge crop-zoom — iPhone Photos style edge trim, year clamping, double-tap/double-click reset, and year-jump follow.
+  // CUJ 29b: Timeline wheel zoom, touch long-press zoom/edge-pan/release, dblclick reset, year-jump follow, and mobile inline year input.
   {
     const makeNode = () => {
       const classes = new Set();
@@ -2014,17 +2013,15 @@ async function runCartographyUiSuite(ctx) {
       };
     };
     const nodes = Object.fromEntries([
-      'scrubber-rail-wrap', 'timeline-start', 'timeline-end',
-      'timeline-crop-mask-left', 'timeline-crop-mask-right',
+      'scrubber-dock', 'scrubber-rail-wrap',
       'scrubber-viewport', 'scrubber-content',
       'scrubber-Bubble', 'bubble-text', 'scrubber-motion', 'scrubber-track',
-      'inp-year', 'dynasty-bands',
+      'scrubber-ticks', 'inp-year', 'dynasty-bands',
+      'mobile-year-editor', 'act-mobile-era', 'inp-mobile-year',
+      'txt-mobile-year-suffix', 'act-mobile-year-go', 'act-mobile-year-close',
     ].map((id) => [id, makeNode()]));
-    for (const part of ['start', 'end']) {
-      const node = nodes[`timeline-${part}`];
-      node.dataset = { timelinePart: part };
-      node.closest = () => node;
-    }
+    nodes['scrubber-ticks'].children = [];
+    nodes['scrubber-ticks'].appendChild = (el) => nodes['scrubber-ticks'].children.push(el);
     const viewport = nodes['scrubber-viewport'];
     viewport.clientWidth = 1000;
     viewport.scrollLeft = 0;
@@ -2048,75 +2045,31 @@ async function runCartographyUiSuite(ctx) {
     });
     navCtrl.dynastyIdx = navCtrl._findDynastyIndex(755);
     navCtrl._initTimelineBands();
+    navCtrl._bindScrubberDrag(nodes['scrubber-track']);
     navCtrl._bindScrubberNavigator();
     navCtrl._syncScrubberUi();
 
-    const emit = (type, part, x, pointerId = 1) => {
-      const el = nodes[`timeline-${part}`];
-      el.handlers[type]({
-        button: 0, pointerId, clientX: x, target: el,
-        preventDefault() {}, stopPropagation() {},
-      });
-    };
-    const drag = (part, from, to) => {
-      emit('pointerdown', part, from);
-      emit('pointermove', part, to);
-      emit('pointerup', part, to);
-    };
     const checkView = (start, end, message) => {
       assert(Math.abs(navCtrl._scrubberView.start - start) < 1e-4, `${message}: start (${navCtrl._scrubberView.start} vs ${start})`);
       assert(Math.abs(navCtrl._scrubberView.end - end) < 1e-4, `${message}: end (${navCtrl._scrubberView.end} vs ${end})`);
     };
-    const key = (part, value) => {
-      let stopped = false;
-      nodes[`timeline-${part}`].handlers.keydown({
-        target: nodes[`timeline-${part}`], key: value, preventDefault() {},
-        stopPropagation() { stopped = true; },
-      });
-      assert(stopped, 'Edge handle keys must not reach global year/camera shortcuts');
-    };
 
-    // 1. Progressive inward edge crop-and-zoom (iPhone Photos style)
-    drag('end', 1000, 800);
-    checkView(0, 0.8, 'Right edge inward crop zooms to [0, 0.8]');
-    // Second drag on left edge trims relative to current [0, 0.8] span (25% of 0.8 = 0.2)
-    drag('start', 0, 250);
-    checkView(0.2, 0.8, 'Left edge inward crop zooms to [0.2, 0.8]');
+    // 1. Double-click resets full 1× timeline
+    navCtrl._setScrubberView(0.2, 0.8);
     assert(parseFloat(content.style.width) > 160, 'Zoom must expand the main rail');
-
-    // 2. Cropping past current year clamps playhead to cropped edge without centering jump
-    navCtrl._setScrubberView(0, 1);
-    navCtrl.jumpToYear(150);
-    drag('start', 0, 600);
-    assert(navCtrl.year >= navCtrl._progressToYear(0.6) - 1, 'Left crop past current year must advance playhead to left boundary');
-    assert(Math.abs(navCtrl._yearToProgress(navCtrl.year) - navCtrl._scrubberView.start) < 0.005, 'Playhead must stay at left edge after left crop');
-
-    navCtrl._setScrubberView(0, 1);
-    navCtrl.jumpToYear(1900);
-    drag('end', 1000, 500);
-    assert(navCtrl.year <= navCtrl._progressToYear(0.5) + 1, 'Right crop past current year must clamp playhead to right boundary');
-    assert(Math.abs(navCtrl._yearToProgress(navCtrl.year) - navCtrl._scrubberView.end) < 0.005, 'Playhead must stay at right edge after right crop');
-
-    // 3. Double-click resets full 1× timeline
     nodes['scrubber-rail-wrap'].handlers.dblclick();
     checkView(0, 1, 'Double-click on timeline restores full 1× overview');
     assert.strictEqual(content.style.width, '', 'Overview restores original rail width');
     assert.strictEqual(viewport.scrollLeft, 0, 'Overview resets horizontal scroll');
 
-    // 4. Keyboard resize & Enter reset
-    key('end', 'ArrowLeft');
-    checkView(0, 0.96, 'Keyboard edge resize');
-    key('end', 'Enter');
-    checkView(0, 1, 'Keyboard Enter restores overview');
-
-    // 5. Year jump reveals target year and keeps bubble visible at all times
+    // 2. Year jump reveals target year and keeps bubble visible at all times
     navCtrl._setScrubberView(0, 0.25);
     assert.strictEqual(nodes['scrubber-Bubble'].style.visibility, '', 'Year bubble remains visible even when playhead is outside view');
     navCtrl.jumpToYear(1415);
     const p1415 = navCtrl._yearToProgress(1415);
     checkView(p1415 - 0.125, p1415 + 0.125, 'A year jump brings the target into view without changing scale');
 
-    // 6. Native horizontal scroll & challenge lock
+    // 4. Native horizontal scroll & challenge lock
     viewport.scrollLeft = content.clientWidth * 0.1;
     viewport.handlers.scroll();
     checkView(0.1, 0.35, 'Native horizontal scrolling updates visible window');
@@ -2127,8 +2080,173 @@ async function runCartographyUiSuite(ctx) {
 
     const embedCtrl = Object.assign(Object.create(ControllerClass.prototype), { embed: true });
     embedCtrl._bindScrubberNavigator();
-    assert.strictEqual(embedCtrl._scrubberView, undefined, 'Embeds do not bind timeline edge zoom');
-    console.log('  [timeline edge zoom] iPhone Photos style crop-to-zoom, playhead boundary clamp, double-tap/dblclick reset, keyboard & scroll verified');
+    assert.strictEqual(embedCtrl._scrubberView, undefined, 'Embeds do not bind timeline zoom');
+
+    // 5. Wheel zoom anchors the pointer without moving the selected year.
+    navCtrl._setScrubberView(0, 1);
+    const wheel = (deltaY, opts = {}) => {
+      let prevented = false;
+      nodes['scrubber-rail-wrap'].handlers.wheel({
+        deltaX: 0, deltaY, deltaMode: 0, clientX: 250,
+        preventDefault() { prevented = true; },
+        ...opts,
+      });
+      return prevented;
+    };
+    assert(wheel(-220), 'Timeline zoom consumes vertical wheel input');
+    const wheelSpan = navCtrl._scrubberView.end - navCtrl._scrubberView.start;
+    assert(wheelSpan < 1, 'Negative wheel delta zooms in');
+    checkView(0.25 * (1 - wheelSpan), 0.25 + 0.75 * wheelSpan, 'Wheel zoom keeps pointer anchored');
+    assert.strictEqual(navCtrl.year, 1415, 'Wheel zoom preserves selected year');
+
+    for (let i = 0; i < 8; i++) wheel(-220);
+    assert(Math.abs(navCtrl._scrubberView.end - navCtrl._scrubberView.start - 1 / 16) < 1e-6, 'Wheel zoom uses the existing zoom limit');
+    assert(!wheel(4, { deltaX: 20 }), 'Horizontal scroll remains native');
+    assert(!wheel(-220, { ctrlKey: true }), 'Browser zoom modifier remains native');
+    navCtrl.challenge = {};
+    assert(!wheel(220), 'Challenge mode locks wheel zoom');
+    navCtrl.challenge = null;
+    nodes['scrubber-rail-wrap'].handlers.dblclick();
+    checkView(0, 1, 'Double-click restores overview after wheel zoom');
+
+    // 5. Touch long-press zoom, edge pan, release restore + intermediate zoom ticks + mobile inline year editor
+    const prevDoc = sandbox.document;
+    const saved = {
+      st: sandbox.setTimeout,
+      ct: sandbox.clearTimeout,
+      raf: sandbox.requestAnimationFrame,
+      caf: sandbox.cancelAnimationFrame,
+    };
+    let tid = 0, fid = 0;
+    const timers = new Map(), frames = new Map();
+    sandbox.document = { createElement: () => makeNode() };
+    sandbox.setTimeout = (fn, ms) => { timers.set(++tid, { fn, ms }); return tid; };
+    sandbox.clearTimeout = (id) => timers.delete(id);
+    sandbox.requestAnimationFrame = (fn) => { frames.set(++fid, fn); return fid; };
+    sandbox.cancelAnimationFrame = (id) => frames.delete(id);
+    const runTimers = () => { const all = [...timers.values()]; timers.clear(); all.forEach((t) => t.fn()); };
+    const runFrames = () => { const all = [...frames.values()]; frames.clear(); all.forEach((f) => f()); };
+    try {
+      navCtrl._setScrubberView(0, 1);
+      assert.strictEqual(
+        nodes['scrubber-ticks'].children.some((c) => c.className === 'is-zoom-tick'),
+        false,
+        'Overview mode must not emit intermediate zoom ticks'
+      );
+      const trackEl = nodes['scrubber-track'];
+      const ptrEv = (id, x, pointerType = 'touch', extra = {}) => ({
+        pointerType,
+        pointerId: id,
+        clientX: x,
+        target: trackEl,
+        preventDefault() {},
+        ...extra,
+      });
+
+      // a. Moving past HOLD_SLOP (8px) cancels the long-press timer
+      trackEl.handlers.pointerdown(ptrEv(21, 400));
+      assert([...timers.values()].some((t) => t.ms === 350), 'Touch pointerdown must schedule 350ms hold timer');
+      trackEl.handlers.pointermove(ptrEv(21, 420));
+      runTimers();
+      checkView(0, 1, 'Dragging >8px must cancel hold-zoom');
+      trackEl.handlers.pointerup(ptrEv(21, 420));
+      runFrames();
+
+      // b. Holding still for 350ms zooms 8x anchored under the finger
+      trackEl.handlers.pointerdown(ptrEv(22, 400));
+      runTimers();
+      checkView(0.35, 0.475, 'Hold zooms 8x around the finger');
+      assert(
+        nodes['scrubber-ticks'].children.some((c) => c.className === 'is-zoom-tick'),
+        'Zoomed timeline must emit intermediate year ticks'
+      );
+
+      // c. A second finger is ignored while holding
+      trackEl.handlers.pointerdown(ptrEv(23, 100));
+      checkView(0.35, 0.475, 'Second finger pointerdown must be ignored');
+      trackEl.handlers.pointerup(ptrEv(23, 100));
+      assert(
+        navCtrl._scrubberView.end - navCtrl._scrubberView.start < 0.2,
+        'Second finger release must keep zoomed hold state'
+      );
+
+      // d. Dragging near the right edge pans the viewport while holding
+      trackEl.handlers.pointermove(ptrEv(22, 990));
+      runFrames();
+      runFrames();
+      assert(navCtrl._scrubberView.start > 0.35, 'Dragging near right edge must pan zoomed window');
+
+      // e. Releasing restores pre-hold overview and clears zoom ticks
+      trackEl.handlers.pointerup(ptrEv(22, 990));
+      runFrames();
+      checkView(0, 1, 'Release restores the pre-hold overview');
+      assert.strictEqual(
+        nodes['scrubber-ticks'].children.some((c) => c.className === 'is-zoom-tick'),
+        false,
+        'Restoring overview must clear intermediate zoom ticks'
+      );
+
+      // f. Mouse drag must not schedule the touch hold timer
+      timers.clear();
+      trackEl.handlers.pointerdown(ptrEv(24, 400, 'mouse', { button: 0 }));
+      assert.strictEqual(
+        [...timers.values()].some((t) => t.ms === 350),
+        false,
+        'Mouse pointerdown must not schedule touch hold timer'
+      );
+      trackEl.handlers.pointerup(ptrEv(24, 400, 'mouse', { button: 0 }));
+
+      // g. Single-finger touchstart, contextmenu, and selectstart prevent native callout/selection
+      let tsPrevented = false;
+      trackEl.handlers.touchstart({ touches: [{}], cancelable: true, preventDefault() { tsPrevented = true; } });
+      assert.strictEqual(tsPrevented, true, 'Single-finger touchstart on scrubber track must call preventDefault');
+      let cmPrevented = false;
+      trackEl.handlers.contextmenu({ preventDefault() { cmPrevented = true; } });
+      assert.strictEqual(cmPrevented, true, 'contextmenu on scrubber track must call preventDefault even outside active scrub');
+      let ssPrevented = false;
+      trackEl.handlers.selectstart({ preventDefault() { ssPrevented = true; } });
+      assert.strictEqual(ssPrevented, true, 'selectstart on scrubber track must call preventDefault');
+      const railWrapCss = styleCss.match(/#scrubber-rail-wrap\s*\{[^}]*\}/)?.[0] || '';
+      const trackCss = styleCss.match(/#scrubber-track\s*\{[^}]*\}/)?.[0] || '';
+      assert(railWrapCss.includes('-webkit-user-select: none'), '#scrubber-rail-wrap must include -webkit-user-select: none');
+      assert(trackCss.includes('-webkit-user-select: none'), '#scrubber-track must include -webkit-user-select: none');
+    } finally {
+      sandbox.document = prevDoc;
+      sandbox.setTimeout = saved.st;
+      sandbox.clearTimeout = saved.ct;
+      sandbox.requestAnimationFrame = saved.raf;
+      sandbox.cancelAnimationFrame = saved.caf;
+    }
+
+    navCtrl.jumpToYear(755);
+    assert.strictEqual(navCtrl._openMobileYearEditor(), true, 'Mobile year editor must open');
+    assert.strictEqual(
+      nodes['scrubber-dock'].classList.contains('is-mobile-year-editing'),
+      true,
+      'Dock must gain editing state class'
+    );
+    assert.strictEqual(
+      nodes['mobile-year-editor'].classList.contains('is-hidden'),
+      false,
+      'Mobile year editor must become visible'
+    );
+    assert.strictEqual(nodes['inp-mobile-year'].value, '755', 'Editor must prefill current year');
+    nodes['inp-mobile-year'].value = '208';
+    navCtrl._commitMobileYearEditor();
+    assert.strictEqual(navCtrl.year, 208, 'Committing inline mobile year editor must jump to 208');
+    assert.strictEqual(
+      nodes['mobile-year-editor'].classList.contains('is-hidden'),
+      true,
+      'Committing must close inline editor'
+    );
+
+    assert.strictEqual(navCtrl._openMobileYearEditor(), true);
+    navCtrl._mobileYearBce = true;
+    nodes['inp-mobile-year'].value = '221';
+    navCtrl._commitMobileYearEditor();
+    assert.strictEqual(navCtrl.year, -221, 'BCE toggle in mobile year editor must jump to -221');
+
+    console.log('  [timeline zoom] wheel zoom, touch long-press zoom/edge-pan/release, dblclick reset, zoom ticks, inline editor & scroll verified');
   }
 
   // CUJ 30: Layered top-down overlay dismissal (_dismissTopOverlay) & custom-route + stop-genealogy teardown.

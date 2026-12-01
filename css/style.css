@@ -1590,6 +1590,46 @@ html.deeplink-boot #inp-year {
   overflow-wrap: break-word;
 }
 
+#milestone-balloon .ep-person,
+#mobile-peek-text .ep-person {
+  display: inline;
+  padding: 0 1px 0.5px;
+  margin: 0 0.5px;
+  border: none;
+  border-bottom: 1.25px dashed rgba(181, 69, 47, 0.52);
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+#milestone-balloon .ep-person:active,
+#mobile-peek-text .ep-person:active {
+  background: rgba(181, 69, 47, 0.14);
+  color: var(--vermilion);
+}
+
+#milestone-balloon .ep-person:focus-visible,
+#mobile-peek-text .ep-person:focus-visible {
+  outline: 1.5px solid var(--vermilion);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+@media (hover: hover) {
+  #milestone-balloon .ep-person:hover,
+  #mobile-peek-text .ep-person:hover {
+    color: var(--vermilion);
+    background: rgba(181, 69, 47, 0.10);
+    border-bottom-style: solid;
+    border-bottom-color: var(--vermilion);
+  }
+}
+
 /* Trace Place / Genealogy Card */
 #genealogy-card {
   position: absolute;
@@ -2918,6 +2958,7 @@ html[lang="en"] .topic-inline-link {
 /* Bottom Scrubber Timeline */
 #scrubber-dock {
   --scrubber-surface: rgba(235, 228, 214, 0.9);
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -3031,6 +3072,9 @@ html[lang="en"] .topic-inline-link {
   position: relative;
   padding-top: 22px;
   min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #scrubber-viewport {
@@ -3062,164 +3106,6 @@ html[lang="en"] .topic-inline-link {
   transform: translateX(-100%);
 }
 
-/* iPhone Photos style edge trim handles directly on the main timeline */
-.timeline-crop-mask {
-  position: absolute;
-  top: 22px;
-  height: 34px;
-  background: rgba(37, 30, 24, 0.46);
-  backdrop-filter: grayscale(0.65);
-  pointer-events: none;
-  z-index: 6;
-  display: none;
-}
-
-#scrubber-rail-wrap.is-cropping .timeline-crop-mask {
-  display: block;
-}
-
-#timeline-crop-mask-left {
-  left: 0;
-  border-radius: 8px 0 0 8px;
-}
-
-#timeline-crop-mask-right {
-  right: 0;
-  border-radius: 0 8px 8px 0;
-}
-
-.timeline-edge {
-  position: absolute;
-  top: 20px;
-  height: 38px;
-  width: 18px;
-  cursor: ew-resize;
-  z-index: 8;
-  touch-action: none;
-  user-select: none;
-  outline: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.timeline-edge-start {
-  left: -8px;
-}
-
-.timeline-edge-end {
-  right: -8px;
-}
-
-.timeline-edge::before {
-  content: '';
-  width: 10px;
-  height: 38px;
-  background: #5a4a3a;
-  border: 1.5px solid rgba(247, 240, 226, 0.92);
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.26);
-  transition: background 0.14s, transform 0.14s, box-shadow 0.14s;
-}
-
-.timeline-edge-start::before {
-  border-radius: 7px 2px 2px 7px;
-}
-
-.timeline-edge-end::before {
-  border-radius: 2px 7px 7px 2px;
-}
-
-.timeline-edge::after {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  width: 1.5px;
-  border-radius: 1px;
-  background: rgba(247, 240, 226, 0.9);
-}
-
-.timeline-edge:hover::before,
-.timeline-edge.is-active::before,
-#scrubber-viewport.is-zoomed ~ .timeline-edge::before {
-  background: var(--vermilion);
-}
-
-.timeline-edge:hover::before,
-.timeline-edge.is-active::before {
-  transform: scaleX(1.12);
-}
-
-#scrubber-dock.is-challenge-locked .timeline-edge {
-  pointer-events: none;
-  opacity: 0.35;
-}
-
-@media (max-width: 900px) {
-  .timeline-crop-mask {
-    top: 22px;
-    height: 30px;
-  }
-  .timeline-edge {
-    top: 20px;
-    height: 34px;
-    width: 24px;
-  }
-  .timeline-edge-start {
-    left: -11px;
-  }
-  .timeline-edge-end {
-    right: -11px;
-  }
-  .timeline-edge::before {
-    height: 34px;
-  }
-}
-
-@media (max-width: 640px) {
-  .timeline-crop-mask {
-    top: 0;
-    height: 28px;
-  }
-  #timeline-crop-mask-left {
-    left: 8px;
-  }
-  #timeline-crop-mask-right {
-    right: 8px;
-  }
-  .timeline-edge {
-    top: -2px;
-    height: 32px;
-    width: 28px;
-  }
-  .timeline-edge-start {
-    left: 6px;
-    justify-content: flex-start;
-  }
-  .timeline-edge-end {
-    right: 6px;
-    justify-content: flex-end;
-  }
-  .timeline-edge::before {
-    height: 32px;
-  }
-  .timeline-edge::after {
-    top: 8px;
-    bottom: 8px;
-  }
-  .timeline-edge-start::after {
-    left: 4.25px;
-  }
-  .timeline-edge-end::after {
-    right: 4.25px;
-  }
-}
-
-html.is-embed .timeline-edge,
-html.is-embed .timeline-crop-mask {
-  display: none !important;
-}
-
 #scrubber-Bubble {
   position: absolute;
   top: 0;
@@ -3247,6 +3133,21 @@ html.is-embed .timeline-crop-mask {
   border-bottom: 0;
 }
 
+.bubble-edit-ico,
+.mobile-year-editor {
+  display: none;
+}
+
+#scrubber-viewport.is-zoomed #scrubber-ticks span.is-zoom-tick {
+  color: #6b5e50;
+  font-weight: 600;
+  font-size: 9.5px;
+}
+
+#scrubber-viewport.is-zoomed .band-cell.is-active {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 250, 240, 0.58);
+}
+
 #scrubber-track {
   position: relative;
   height: 34px;
@@ -3255,6 +3156,8 @@ html.is-embed .timeline-crop-mask {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: none;
   outline: none;
   min-width: 0;
@@ -3262,6 +3165,18 @@ html.is-embed .timeline-crop-mask {
 
 #scrubber-track:focus-visible {
   box-shadow: 0 0 0 3px rgba(181, 69, 47, 0.25);
+}
+
+/* Touch: a taller invisible scrub target (about 45px) without changing the band itself. */
+@media (pointer: coarse) {
+  #scrubber-track::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -5px;
+    bottom: -12px;
+  }
 }
 
 #dynasty-bands {
@@ -3292,16 +3207,6 @@ html.is-embed .timeline-crop-mask {
 
 .band-cell:last-child {
   border-right: none;
-}
-
-/* English band names are long enough to run under the timeline edge handles. Push the first/last
-   labels toward the inner side instead of centering them; widths and label fitting are unchanged. */
-html[lang="en"] .band-cell:first-child {
-  justify-content: flex-end;
-}
-
-html[lang="en"] .band-cell:last-child {
-  justify-content: flex-start;
 }
 
 .band-cell:hover {
@@ -3953,7 +3858,7 @@ html[lang="en"] .genealogy-list li {
   #scrubber-rail-wrap {
     grid-column: 1 / -1;
     grid-row: 2;
-    padding: 0 8px;
+    padding: 0 11px;
     box-sizing: border-box;
     width: 100%;
   }
@@ -3969,13 +3874,136 @@ html[lang="en"] .genealogy-list li {
     margin: 0 auto;
     transform: none !important;
     font-size: 10.5px;
-    padding: 2.5px 7px;
+    padding: 2.5px 7px 2.5px 8.5px;
     border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid rgba(255, 250, 240, 0.24);
+    box-shadow: 0 2px 7px rgba(24, 18, 12, 0.26);
+    pointer-events: auto;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  #scrubber-Bubble #bubble-text {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bubble-edit-ico {
+    display: block;
+    flex-shrink: 0;
+    opacity: 0.82;
+  }
+  html.is-embed .bubble-edit-ico,
+  #scrubber-dock.is-challenge-locked .bubble-edit-ico {
+    display: none;
+  }
+  html.is-embed #scrubber-Bubble,
+  #scrubber-dock.is-challenge-locked #scrubber-Bubble {
+    pointer-events: none;
+    cursor: default;
   }
   #scrubber-Bubble::after {
     display: none;
+  }
+  #scrubber-dock.is-mobile-year-editing .playback-controls-group,
+  #scrubber-dock.is-mobile-year-editing .year-stepper,
+  #scrubber-dock.is-mobile-year-editing #scrubber-Bubble {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #mobile-year-editor:not(.is-hidden) {
+    position: absolute;
+    top: 6px;
+    left: 10px;
+    right: 10px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 4px;
+    border-radius: 8px;
+    background: rgba(251, 248, 241, 0.98);
+    border: 1px solid rgba(181, 69, 47, 0.42);
+    box-shadow: 0 2px 10px rgba(43, 38, 34, 0.14);
+    z-index: 15;
+    box-sizing: border-box;
+  }
+  .mye-era-toggle {
+    flex: none;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 6px;
+    border: 1px solid rgba(43, 38, 34, 0.16);
+    background: #f1e9da;
+    color: #2b2622;
+    font-family: var(--serif-stack);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mye-input-wrap {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: #fff;
+    border: 1px solid rgba(43, 38, 34, 0.22);
+  }
+  #inp-mobile-year {
+    width: 100%;
+    min-width: 0;
+    height: 20px;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--serif-stack);
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 700;
+    color: #2b2622;
+    font-variant-numeric: tabular-nums;
+  }
+  .mye-unit {
+    font-size: 11px;
+    color: #7a7066;
+    flex: none;
+  }
+  .mye-go {
+    flex: none;
+    height: 22px;
+    padding: 0 11px;
+    border-radius: 6px;
+    border: none;
+    background: var(--vermilion);
+    color: #fffaf2;
+    font-family: var(--sans-stack);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mye-close {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(43, 38, 34, 0.14);
+    background: transparent;
+    color: #6b6156;
+    font-size: 13px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
   }
   #tick-present {
     left: auto !important;
