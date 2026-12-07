@@ -4,6 +4,7 @@ const assert = require('assert');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { buildRegionBoundaryReference } = require('./boundary_worker');
 
 async function runApiSearchSuite(ctx) {
@@ -90,6 +91,74 @@ async function runApiSearchSuite(ctx) {
   assert(mingtiaoClamped.modernProvince.includes('山西'), `Expected 鸣条 in 山西, got ${mingtiaoClamped.modernProvince}`);
   const yearZeroNorm = ctrl.inspect({ year: 0, place: '长安' });
   assert.strictEqual(yearZeroNorm.year, 1, 'Year 0 must normalize to 1 CE');
+
+  // Public person spans must not expose chronology placeholders as known life dates.
+  const originalLocale = ctrl.locale;
+  try {
+    for (const locale of ['zh', 'zh-tw', 'en']) {
+      ctrl.locale = locale;
+      for (const [key, expected] of [
+        ['hanxin', [null, -196]],
+        ['simaqian', [-145, null]],
+        ['sunbin', [null, null]],
+        ['liubang', [-256, -195]],
+        ['qinshihuang', [-259, -210]],
+      ]) {
+        const profile = ctrl._resolvePersonProfile(key);
+        const storedSpan = JSON.stringify(profile.span);
+        const result = ctrl.inspect({ person: key }).person;
+        assert(result && result.events.length, `Missing person inspection for ${key}`);
+        assert.strictEqual(JSON.stringify(result.span), JSON.stringify(expected),
+          `${locale} inspect(${key}) must preserve known dates and return null for unknown endpoints`);
+        result.span[0] = 9999;
+        assert.strictEqual(JSON.stringify(profile.span), storedSpan,
+          'Changing public span results must not mutate stored chronology bounds');
+      }
+      const mixed = ctrl.inspect({ person: 'liubang,hanxin,simaqian' }).person;
+      assert.strictEqual(JSON.stringify(mixed.profiles.map((p) => p.span)),
+        JSON.stringify([[-256, -195], [null, -196], [-145, null]]),
+        'Multi-person inspection must apply the same endpoint semantics');
+      const monarch = ctrl.inspect({ person: '周威烈王' }).person;
+      assert(monarch && monarch.key.startsWith('adhoc_'));
+      assert.strictEqual(JSON.stringify(monarch.span), '[null,null]',
+        'Derived monarch event windows must not be exposed as birth/death dates');
+      assert.strictEqual(JSON.stringify(ctrl.inspect({ person: 'anshi' }).person.span), '[755,763]',
+        'Storyline date ranges must remain unchanged');
+      assert.strictEqual(JSON.stringify(ctrl.inspect({ person: 'yuxi' }).person.span), '[-283,936]',
+        'Relic provenance ranges must remain unchanged');
+    }
+  } finally {
+    ctrl.locale = originalLocale;
+  }
+
+  // Regression: inspect() advertises `stop` as a 0-based index and accepts any numeric
+  // value (!Number.isNaN(Number(stop))). A fractional index must be normalized before it
+  // is used to index the person event array: personEvents[1.9] is undefined, which silently
+  // dropped the person context and fell back to year -403 (Warring States start) with a
+  // null coordinate. URL `?person=liubang&stop=1.9` reaches the same path.
+  const fractionalStop = ctrl.inspect({ person: 'liubang', stop: 1.9 });
+  const integerStop = ctrl.inspect({ person: 'liubang', stop: 1 });
+  assert.strictEqual(
+    fractionalStop.year,
+    integerStop.year,
+    `Fractional stop must resolve like its truncated integer index, got year ${fractionalStop.year} vs ${integerStop.year}`
+  );
+  assert.strictEqual(
+    fractionalStop.person.stop,
+    1,
+    `Fractional stop must be normalized in the payload, got ${fractionalStop.person.stop}`
+  );
+  assert(Array.isArray(fractionalStop.coord), 'Fractional stop must keep the active person event coordinate');
+
+  // Follow-up guard: non-finite stops and -0 normalization in inspect()
+  const infStop = ctrl.inspect({ person: 'liubang', stop: Infinity });
+  assert.strictEqual(infStop.person.stop, -1, `Non-finite stop must normalize to -1, got ${infStop.person.stop}`);
+  assert(!infStop.url.includes('Infinity'), `Non-finite stop must not leak into URL: ${infStop.url}`);
+
+  const negZeroStop = ctrl.inspect({ person: 'liubang', stop: -0.5 });
+  const zeroStop = ctrl.inspect({ person: 'liubang', stop: 0 });
+  assert(Object.is(negZeroStop.person.stop, 0), `Expected -0.5 stop to normalize to +0, got ${negZeroStop.person.stop}`);
+  assert.strictEqual(negZeroStop.year, zeroStop.year, 'Truncated -0.5 stop must match stop 0 year');
 
   // CUJ 9e: 100% Gazetteer & Alias Resolution Coverage
   for (let gIdx = 0; gIdx < loreData.PLACE_GAZETTEER.length; gIdx++) {
@@ -516,6 +585,51 @@ async function runApiSearchSuite(ctx) {
     assert(
       decodedCliOut.includes('URL: https://deanchen.me/jiangshan-map/?year=1079,1080,1094,1097&place=湖州,黄州,惠州,儋州'),
       `Unexpected jiangshan.py CLI output: ${decodedCliOut}`
+    );
+
+    const chibiCliOut = execFileSync(
+      'python3',
+      [skillPyPath, '--event', 'chibi', '--stop', '4', '--inspect'],
+      { encoding: 'utf8' }
+    ).trim();
+    assert(
+      chibiCliOut.includes('URL: https://deanchen.me/jiangshan-map/?event=chibi&stop=4'),
+      `Expected --event chibi --stop 4 URL, got: ${chibiCliOut}`
+    );
+    const chibiMatch = chibiCliOut.match(/^Inspect:\s*(.+)$/m);
+    assert(chibiMatch, `Missing Inspect line in --event chibi output: ${chibiCliOut}`);
+    const chibiInspect = JSON.parse(chibiMatch[1]);
+    assert.strictEqual(chibiInspect.year, 208);
+    assert.strictEqual(chibiInspect.person && chibiInspect.person.key, 'chibi');
+    assert.strictEqual(chibiInspect.person && chibiInspect.person.stop, 4);
+    assert(
+      chibiInspect.url && chibiInspect.url.includes('?event=chibi&stop=4'),
+      `Expected ?event=chibi&stop=4 in inspect url, got: ${chibiInspect.url}`
+    );
+
+    const personChibiOut = execFileSync(
+      'python3',
+      [skillPyPath, '--person', 'chibi', '--inspect'],
+      { encoding: 'utf8' }
+    ).trim();
+    const personChibiMatch = personChibiOut.match(/^Inspect:\s*(.+)$/m);
+    assert(personChibiMatch, `Missing Inspect line in --person chibi output: ${personChibiOut}`);
+    const personChibiInspect = JSON.parse(personChibiMatch[1]);
+    assert(
+      personChibiInspect.url &&
+        personChibiInspect.url.includes('?event=chibi') &&
+        !personChibiInspect.url.includes('?person=chibi'),
+      `--person chibi --inspect must preserve ?event=chibi in url, got: ${personChibiInspect.url}`
+    );
+
+    const polityCliOut = execFileSync(
+      'python3',
+      [skillPyPath, '--polity', 'houtang'],
+      { encoding: 'utf8' }
+    ).trim();
+    assert(
+      polityCliOut.includes('URL: https://deanchen.me/jiangshan-map/?polity=houtang'),
+      `Expected --polity houtang URL, got: ${polityCliOut}`
     );
   }
 
@@ -1149,9 +1263,7 @@ async function runApiSearchSuite(ctx) {
     !scrubbedZibo.includes('淄博') && !scrubbedZibo.includes('山东'),
     `Expected modern spoilers "山东/淄博" to be scrubbed from clue, got: ${scrubbedZibo}`
   );
-  let sawPassInDeck = false;
-  for (let run = 0; run < 45; run++) {
-    const deck = ctrl._buildChallengeDeck();
+  const assertDeckInvariants = (deck) => {
     assert.strictEqual(deck.length, 5, `Expected 5 questions in challenge deck, got ${deck.length}`);
     assert(
       deck.every((q, i) => i === 0 || deck[i - 1].tier <= q.tier) && deck[0].tier === 0,
@@ -1159,7 +1271,6 @@ async function runApiSearchSuite(ctx) {
     );
     for (let i = 0; i < deck.length; i++) {
       const q = deck[i];
-      if (q.settlement.isPass) sawPassInDeck = true;
       const evs = ctrl._collectPlaceEventsForDynasty(
         q.dynasty,
         q.settlement.coord[0],
@@ -1181,8 +1292,40 @@ async function runApiSearchSuite(ctx) {
         );
       }
     }
+  };
+  const vmMath = vm.runInContext('Math', sandbox);
+  const origRandom = vmMath.random;
+  try {
+    let seed = 0x12345678;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    vmMath.random = nextRand;
+    for (let run = 0; run < 45; run++) {
+      const deck = ctrl._buildChallengeDeck();
+      assertDeckInvariants(deck);
+    }
+    const tier0 = (ctrl._challengeBaseTiers && ctrl._challengeBaseTiers[0]) || [];
+    const passIdx = tier0.findIndex((q) => q.settlement && q.settlement.isPass);
+    assert(passIdx >= 0, 'Expected STRATEGIC_PASSES to be registered in Tier 0 challenge pool');
+    let forcedFirst = true;
+    vmMath.random = () => {
+      if (forcedFirst) {
+        forcedFirst = false;
+        return (passIdx + 0.5) / tier0.length;
+      }
+      return nextRand();
+    };
+    const passDeck = ctrl._buildChallengeDeck();
+    assertDeckInvariants(passDeck);
+    assert(
+      passDeck.some((q) => q.settlement && q.settlement.isPass),
+      'Expected STRATEGIC_PASSES to be selectable in _buildChallengeDeck()'
+    );
+  } finally {
+    vmMath.random = origRandom;
   }
-  assert(sawPassInDeck, 'Expected STRATEGIC_PASSES to appear in challenge decks across 45 runs');
 
   // CUJ 9q: Onboarding Persistence (#2), Traced Prefecture Highlight (#5), Custom Route Dock (#3) & Mobile/Challenge UX (#6)
   assert(
@@ -1579,7 +1722,8 @@ async function runApiSearchSuite(ctx) {
       snapshots.s_zhanguo_b.prefectures.length === 14 &&
       snapshots.s_zhanguo_b2.prefectures.length === 15 &&
       snapshots.s_zhanguo_c.prefectures.length === 20 &&
-      snapshots.s_zhanguo_c2.prefectures.length === 22 &&
+      snapshots.s_zhanguo_c2.prefectures.length === 21 &&
+      snapshots.s_zhanguo_c3.prefectures.length === 22 &&
       snapshots.s_zhanguo_d.prefectures.length === 23 &&
       snapshots.s_zhanguo_e1.prefectures.length === 24 &&
       snapshots.s_zhanguo_e2.prefectures.length === 26 &&
@@ -1615,7 +1759,8 @@ async function runApiSearchSuite(ctx) {
       snapshots.s_zhanguo_c.prefectures.some((p) => p.title === '陇西郡') &&
       snapshots.s_zhanguo_c.prefectures.some((p) => p.title === '南阳郡') &&
       !snapshots.s_zhanguo_c.prefectures.some((p) => p.title === '太原郡') &&
-      snapshots.s_zhanguo_c2.prefectures.some((p) => p.title === '太原郡'),
+      !snapshots.s_zhanguo_c2.prefectures.some((p) => p.title === '太原郡') &&
+      snapshots.s_zhanguo_c3.prefectures.some((p) => p.title === '太原郡'),
     'Warring States commanderies (汉中郡 -312, 渔阳/上谷/代郡 -300, 河东郡 -286, 陇西/南阳郡 -272, 太原郡 -247) must appear strictly at their historical snapshots'
   );
   // Regression guard: State of Lu (鲁) survives until -250 BCE, annexed by Chu in -249 BCE, becomes Qin 薛郡 in -223 BCE
@@ -2305,15 +2450,15 @@ async function runApiSearchSuite(ctx) {
       openedArgs &&
         openedArgs.who === 'liubei' &&
         openedArgs.idx &&
-        openedArgs.idx.nearYear === 208 &&
+        openedArgs.idx.nearYear === undefined &&
         openedArgs.idx.returnMilestone &&
         openedArgs.idx.returnMilestone.dynastyKey === 'donghan' &&
         openedArgs.idx.returnMilestone.year === 208,
-      `Clicking liubei on donghan:208 must invoke _openPerson with nearYear=208 and returnMilestone, got ${JSON.stringify(openedArgs)}`
+      `Clicking liubei on donghan:208 must invoke _openPerson in overview mode (without nearYear) and returnMilestone, got ${JSON.stringify(openedArgs)}`
     );
     ctrl._openPerson = prevOpenPerson;
 
-    // Verify openPersonChronicle({ nearYear, returnMilestone }) lands on 208 stop and renders return pill
+    // Verify openPersonChronicle({ returnMilestone }) lands in overview (-1) so bio stays visible and renders return pill
     const m208Idx = dh.milestones.indexOf(m208);
     {
       const prevIdSub = ctrl._id;
@@ -2331,16 +2476,13 @@ async function runApiSearchSuite(ctx) {
       };
       assert(
         ctrl.openPersonChronicle('liubei', {
-          nearYear: 208,
           returnMilestone: { dynastyKey: 'donghan', year: 208, mIdx: m208Idx },
         }),
-        'openPersonChronicle must accept { nearYear, returnMilestone }'
+        'openPersonChronicle must accept { returnMilestone }'
       );
       assert(
-        ctrl.activePerson &&
-          ctrl.activePersonEventIdx >= 0 &&
-          Math.abs(ctrl.activePerson.events[ctrl.activePersonEventIdx].year - 208) <= 2,
-        `Expected liubei { nearYear: 208 } to land on 208 stop, got idx=${ctrl.activePersonEventIdx} year=${ctrl.activePerson && ctrl.activePerson.events[ctrl.activePersonEventIdx] && ctrl.activePerson.events[ctrl.activePersonEventIdx].year}`
+        ctrl.activePerson && ctrl.activePersonEventIdx === -1,
+        `Expected liubei { returnMilestone } to open in overview (-1), got idx=${ctrl.activePersonEventIdx}`
       );
       assert(
         mockSub.innerHTML.includes('id="act-return-milestone"') &&
@@ -2358,6 +2500,21 @@ async function runApiSearchSuite(ctx) {
           ctrl.activeMilestone.milestone === m208 &&
           !ctrl.milestoneBalloon.classList.contains('is-hidden'),
         `Clicking #act-return-milestone must restore visible donghan:208 milestone, got year=${ctrl.year}, activePerson=${Boolean(ctrl.activePerson)}`
+      );
+
+      // Explicit { nearYear, returnMilestone } still resolves to the closest stop when requested
+      assert(
+        ctrl.openPersonChronicle('liubei', {
+          nearYear: 208,
+          returnMilestone: { dynastyKey: 'donghan', year: 208, mIdx: m208Idx },
+        }),
+        'openPersonChronicle must still accept explicit { nearYear, returnMilestone }'
+      );
+      assert(
+        ctrl.activePerson &&
+          ctrl.activePersonEventIdx >= 0 &&
+          Math.abs(ctrl.activePerson.events[ctrl.activePersonEventIdx].year - 208) <= 2,
+        `Expected explicit liubei { nearYear: 208 } to land on 208 stop, got idx=${ctrl.activePersonEventIdx} year=${ctrl.activePerson && ctrl.activePerson.events[ctrl.activePersonEventIdx] && ctrl.activePerson.events[ctrl.activePersonEventIdx].year}`
       );
 
       // Direct openPersonChronicle without returnMilestone must not show stale return pill;
@@ -2430,6 +2587,52 @@ async function runApiSearchSuite(ctx) {
     ctrl.locale = prevLocale;
     ctrl.enLocale = prevEn;
     ctrl.closeMilestoneBalloon();
+  }
+
+  // Interactive deep-link fractional & non-finite stop index guards (hydrated controller)
+  {
+    const prevYearBeforeStopTest = ctrl.year;
+    const prevCameraBeforeStopTest = { ...ctrl.camera };
+    try {
+      assert(ctrl.openPersonChronicle('liubang', 1.9), 'openPersonChronicle(liubang, 1.9) must succeed');
+      assert.strictEqual(
+        ctrl.activePersonEventIdx,
+        1,
+        `openPersonChronicle(liubang, 1.9) must resolve to stop 1, got ${ctrl.activePersonEventIdx}`
+      );
+      assert.strictEqual(
+        ctrl._clampYearToDynasty(
+          ctrl.activePerson.events[ctrl.activePersonEventIdx].dynasty,
+          ctrl.activePerson.events[ctrl.activePersonEventIdx].year
+        ),
+        integerStop.year,
+        'openPersonChronicle(liubang, 1.9) must match integer stop year'
+      );
+
+      assert(ctrl.openPersonChronicle('liubang', Infinity), 'openPersonChronicle(liubang, Infinity) must succeed');
+      assert.strictEqual(
+        ctrl.activePersonEventIdx,
+        -1,
+        `openPersonChronicle(liubang, Infinity) must fall back to overview (-1), got ${ctrl.activePersonEventIdx}`
+      );
+
+      ctrl.selectPersonEvent(1.9, false);
+      assert.strictEqual(ctrl.activePersonEventIdx, 1, 'selectPersonEvent(1.9) must truncate to stop 1');
+      ctrl.selectPersonEvent(NaN, false);
+      assert.strictEqual(ctrl.activePersonEventIdx, 1, 'selectPersonEvent(NaN) must be ignored');
+
+      assert(ctrl.openJourneyAsPerson('zhangqian', 1.9), 'openJourneyAsPerson(zhangqian, 1.9) must succeed');
+      const zqStop1Idx = ctrl.activePerson.events.findIndex((ev) => ev.journeyStopIdx === 1);
+      assert.strictEqual(
+        ctrl.activePersonEventIdx,
+        zqStop1Idx >= 0 ? zqStop1Idx : 1,
+        'openJourneyAsPerson(zhangqian, 1.9) must select journeyStopIdx 1'
+      );
+    } finally {
+      ctrl.closeGenealogyCard({ skipMilestoneRestore: true });
+      ctrl.jumpToYear(prevYearBeforeStopTest);
+      ctrl.camera = prevCameraBeforeStopTest;
+    }
   }
 
   ctx.stats.sweptYears = sweptYears;

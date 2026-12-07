@@ -19,6 +19,13 @@
   const CLICK_SELECTOR =
     'button, a[id], input[id], [role="button"], [data-track], #milestone-list li, #genealogy-timeline li';
   const APP_ROOT_SELECTOR = '#atlas-shell, #quiz-poster-modal, #feedback-modal';
+  // Browser-extension classes injected onto page nodes that must never be reported as controls.
+  const IGNORED_CLASSES = new Set([
+    'sweezy-custom-cursor-hover',
+    'ucunnic',
+    'eye-protector-processed',
+    'custom-cursor-on-hover',
+  ]);
   // These buttons reopen the chronicle the reader just came from; that is not a new open.
   const RETURN_BUTTONS = ['act-return-person', 'act-return-story'];
   // Close/clear noise and buttons already captured by a corresponding `feat` hook.
@@ -33,6 +40,8 @@
     'c.sg-close',
     'c.band-cell',
     'act-challenge',
+    'act-annotate',
+    'act-annot-close',
     'c.tt-trace-btn',
   ]);
 
@@ -111,13 +120,22 @@
       method: '_selectSearchResult',
       name: (app, args) => 'search:' + slug((args[0] && args[0].kind) || 'other'),
     },
+    { method: 'openAnnotateBar', name: () => 'annot:open' },
+    {
+      method: '_createPinItem',
+      name: (app) => (app._annot && app._annot.markerStyle === 'drop' ? 'annot:drop' : 'annot:flag'),
+    },
+    { method: '_createTextItem', name: () => 'annot:text' },
   ];
 
   function controlName(el) {
     if (el.dataset && el.dataset.track) return slug(el.dataset.track);
     if (el.id) return slug(el.id);
-    // State classes come and go; the first stable class names the control.
-    const cls = Array.prototype.find.call(el.classList || [], (c) => !/^(is|has)-/.test(c));
+    // State classes and injected extension classes come and go; the first stable site class names the control.
+    const cls = Array.prototype.find.call(
+      el.classList || [],
+      (c) => !/^(is|has)-/.test(c) && !IGNORED_CLASSES.has(String(c).toLowerCase())
+    );
     if (cls) return slug('c.' + cls);
     const host = el.parentElement && el.parentElement.closest('[id]');
     return host ? slug(el.tagName + '.' + host.id) : '';

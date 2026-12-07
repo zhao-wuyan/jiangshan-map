@@ -46,10 +46,10 @@ async function runCoreDataSuite(ctx) {
       Array.isArray(loreData.PLACE_LANDMARK_EVENTS) &&
       loreData.PLACE_LANDMARK_EVENTS.length >= 60 &&
       Array.isArray(loreData.HISTORICAL_JOURNEYS) &&
-      loreData.HISTORICAL_JOURNEYS.length === 7 &&
+      loreData.HISTORICAL_JOURNEYS.length === 10 &&
       Array.isArray(loreData.STRATEGIC_PASSES) &&
       loreData.STRATEGIC_PASSES.length >= 18,
-    'ATLAS_LORE_DATA must provide era spans, landmark events, strategic passes, and 7 historical journeys'
+    'ATLAS_LORE_DATA must provide era spans, landmark events, strategic passes, and 10 historical journeys'
   );
   for (const p of loreData.STRATEGIC_PASSES) {
     assert(
@@ -167,6 +167,39 @@ async function runCoreDataSuite(ctx) {
       huangCanyon.lines[1].filter((p) => p[0] >= 109.5 && p[1] >= 35.0 && p[1] <= 39.0).every((p) => p[0] >= 110.25) &&
       huangCanyon.lines[1].filter((p) => p[0] >= 109.8 && p[0] <= 111.5).every((p) => p[1] >= 34.6),
     'Yellow River Jin-Shaan canyon (Huang lines[1]) must follow the real Jin-Shaan channel, connect with Fen ([110.55, 35.5]) and Wei ([110.27, 34.64]), and not bend westward or south of Tongguan'
+  );
+  const luoRiver = hydro.rivers.find((r) => r.name === 'Luo' && r.rank === 3 && !r.appear && !r.vanish);
+  const huangPre11 = hydro.rivers.find((r) => r.name === 'Huang' && r.rank === 1 && !r.appear && r.vanish === 11);
+  const huangSongNorth = hydro.rivers.find((r) => r.name === 'Huang' && r.rank === 1 && r.appear === 1048 && r.vanish === 1194);
+  const huangModern = hydro.rivers.find((r) => r.name === 'Huang' && r.rank === 1 && r.appear === 1855 && !r.vanish);
+  const hulaoNwFork = JSON.stringify([113.1, 34.89]);
+  assert(
+    luoRiver &&
+      huangPre11 &&
+      huangSongNorth &&
+      huangModern &&
+      JSON.stringify(huangTongguanEast.lines[0][huangTongguanEast.lines[0].length - 1]) === hulaoNwFork &&
+      huangTongguanEast.lines[0].some((p) => p[0] === 113.02 && p[1] === 34.85) &&
+      JSON.stringify(luoRiver.lines[0][luoRiver.lines[0].length - 1]) === JSON.stringify([113.02, 34.85]) &&
+      JSON.stringify(huangPre11.lines[0][0]) === hulaoNwFork &&
+      JSON.stringify(wangJing.lines[0][0]) === hulaoNwFork &&
+      JSON.stringify(huangSongNorth.lines[0][0]) === hulaoNwFork &&
+      JSON.stringify(huangDuohuai.lines[0][0]) === hulaoNwFork &&
+      JSON.stringify(huangModern.lines[1][0]) === hulaoNwFork,
+    'Yellow River Tongguan-east trunk and all 5 downstream courses must bifurcate at Hulao NW ([113.1, 34.89]) and join Luo River at [113.02, 34.85]'
+  );
+  assert(
+    huangPre11.lines[0].filter((p) => p[0] > 113.1).every((p) => p[1] >= 35.05),
+    'Pre-11 CE Yellow River course must flow northeast directly from Hulao NW without dipping southeast to Zhengzhou'
+  );
+  assert(
+    JSON.stringify(jiEarly.lines[0][0]) === JSON.stringify([112.45, 35.12]) &&
+      jiEarly.lines[0].some((p) => p[0] === 113.1 && p[1] === 34.89) &&
+      jiEarly.lines[0].some((p) => p[0] === 113.36 && p[1] === 34.88) &&
+      jiEarly.lines[0].some((p) => p[0] === 115.55 && p[1] === 35.12) &&
+      jiEarly.lines[0].some((p) => p[0] === 116.05 && p[1] === 35.58) &&
+      JSON.stringify(jiLate.lines[0][0]) === JSON.stringify([116.05, 35.58]),
+    'Pre-1128 Ji River must originate near Wangwu/Jiyuan ([112.45, 35.12]), split at Hulao NW ([113.1, 34.89]), flow east past Hulao ([113.36, 34.88]), Dingtao ([115.55, 35.12]), and Juye Ze ([116.05, 35.58]), while 1128–1855 Daqing River begins at Juye Ze ([116.05, 35.58])'
   );
 
   // 2. Validate modern provincial outlines
@@ -568,6 +601,8 @@ async function runCoreDataSuite(ctx) {
     'index.html',
     'persons.html',
     'places.html',
+    'about.html',
+    'about-en.html',
     ...dynasties.map((d) => `${d.key}.html`),
     ...(loreData.PERSON_PROFILES || []).filter((p) => p && p.isStory).map((s) => `story-${s.key}.html`),
     ...loreData.HISTORICAL_JOURNEYS.map((j) => `journey-${j.key}.html`),
@@ -595,6 +630,8 @@ async function runCoreDataSuite(ctx) {
         (tf === 'index.html' ||
           tf === 'persons.html' ||
           tf === 'places.html' ||
+          tf === 'about.html' ||
+          tf === 'about-en.html' ||
           tfHtml.includes('../?embed=1&')) &&
         !tfHtml.toLowerCase().includes('deanchensj.github.io') &&
         !tfHtml.includes('undefined') &&
@@ -801,7 +838,6 @@ async function runCoreDataSuite(ctx) {
     'stepCustomRoute',
     '_renderCustomRouteCard',
     '_parsePlaceList',
-    '_parseYearList',
     '_parsePlaceTokens',
     'resolvePlace',
     '_resolvePlaceUncached',
@@ -810,7 +846,6 @@ async function runCoreDataSuite(ctx) {
     '_renderCustomRoute',
     'inspect',
     'locate',
-    '_restoreFromQuery',
     '_registerWebMcpTools',
   ];
   const QUIZ_METHODS = [
@@ -864,6 +899,16 @@ async function runCoreDataSuite(ctx) {
     '_submitFeedbackForm',
     'openFeedbackModal',
     '_closeFeedbackModal',
+  ];
+  const ANNOTATE_METHODS = [
+    'openAnnotateBar',
+    'closeAnnotateBar',
+    'setAnnotateTool',
+    'undoAnnotation',
+    'clearAnnotations',
+    '_onAnnotPointerDown',
+    '_onAnnotPointerMove',
+    '_onAnnotPointerUp',
   ];
   for (const personMethod of PERSON_METHODS) {
     const desc = Object.getOwnPropertyDescriptor(ControllerClass.prototype, personMethod);
@@ -921,6 +966,13 @@ async function runCoreDataSuite(ctx) {
       `atlas_feedback.js must attach ${fbMethod} as a non-enumerable method on HistoricalAtlasController.prototype`
     );
   }
+  for (const annotMethod of ANNOTATE_METHODS) {
+    const desc = Object.getOwnPropertyDescriptor(ControllerClass.prototype, annotMethod);
+    assert(
+      desc && typeof desc.value === 'function' && desc.enumerable === false,
+      `atlas_annotate.js must attach ${annotMethod} as a non-enumerable method on HistoricalAtlasController.prototype`
+    );
+  }
   {
     // Verify clean separation: app.js alone must not define any trace, search, api, quiz, or narrator mixin methods.
     const appOnlySandbox = { console, addEventListener: () => {} };
@@ -936,11 +988,25 @@ async function runCoreDataSuite(ctx) {
       ...QUIZ_METHODS,
       ...NARRATOR_METHODS,
       ...FEEDBACK_METHODS,
+      ...ANNOTATE_METHODS,
     ]) {
       assert.strictEqual(
         Object.prototype.hasOwnProperty.call(BaseClass.prototype, m),
         false,
         `Method ${m} must live in its dedicated mixin module, not in js/app.js`
+      );
+    }
+    for (const coreApiBootMethod of [
+      '_parseYearList',
+      '_matchPrefectureNames',
+      '_restoreFromQuery',
+      '_isApiLoaded',
+      '_ensureApi',
+    ]) {
+      assert.strictEqual(
+        typeof BaseClass.prototype[coreApiBootMethod],
+        'function',
+        `Method ${coreApiBootMethod} must live in js/app.js for fast deep-link boot without atlas_api.js`
       );
     }
 
@@ -1096,6 +1162,7 @@ async function runCoreDataSuite(ctx) {
                 vQuizPoster: '00112233',
                 vNarrator: 'ddeeff00',
                 vFeedback: '1122aabb',
+                vAnnotate: '3344ccdd',
               },
             }
           : null,
@@ -1139,6 +1206,11 @@ async function runCoreDataSuite(ctx) {
       ctrl._lazyAssetUrl('js/atlas_feedback.js', 'vFeedback'),
       'js/atlas_feedback.js?v=1122aabb',
       '_lazyAssetUrl must read data-v-feedback from #atlas-app-script'
+    );
+    assert.strictEqual(
+      ctrl._lazyAssetUrl('js/atlas_annotate.js', 'vAnnotate'),
+      'js/atlas_annotate.js?v=3344ccdd',
+      '_lazyAssetUrl must read data-v-annotate from #atlas-app-script'
     );
     assert.strictEqual(ctrl._hasZhHant(), true, '_hasZhHant must detect loaded ZH_HANT_CONV');
     assert.strictEqual(ctrl._isQuizLoaded(), true, '_isQuizLoaded must detect installed AtlasQuizMixin');

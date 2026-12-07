@@ -13,7 +13,176 @@
   let SVG_ICONS = null;
 
   class AtlasPersonMixin {
+    _comparisonProfiles() {
+      const profiles = this.activePerson?.profiles;
+      if (
+        this.embed ||
+        !profiles?.length ||
+        profiles.length >= 4 ||
+        profiles.some((p) => !p.key || String(p.key).startsWith('adhoc_') || p.isStory || p.isRelic)
+      ) {
+        return null;
+      }
+      return profiles;
+    }
+
+    _startPersonCompare() {
+      const profiles = this._comparisonProfiles();
+      const input = this._id('inp-map-search');
+      const box = this._id('map-search-box');
+      const button = this._id('act-person-compare');
+      if (!profiles || !input || !box || !button) return;
+      this._closeQuickSearch();
+      this._personCompare = {
+        state: this.activePerson,
+        keys: new Set(profiles.map((p) => p.key)),
+        anchorZh: profiles[0].zh,
+        anchorEn: profiles[0].en,
+        count: profiles.length,
+        value: input.value,
+        label: input.getAttribute('aria-label'),
+      };
+      input.value = '';
+      const placeholder = this._searchPlaceholder(true);
+      input.placeholder = placeholder;
+      input.setAttribute('aria-label', placeholder);
+      box.classList.add('is-person-compare', 'is-expanded');
+      button.classList.add('is-active');
+      button.textContent = this.locale === 'en' ? 'Cancel' : this._zh('取消');
+      button.title = this.locale === 'en'
+        ? 'Search on the top-left to add a person (Esc to cancel)'
+        : this._zh('请在左上角搜索添加对比人物（Esc 取消）');
+      button.setAttribute('aria-expanded', 'true');
+      this._syncMobileSearchUi?.(true);
+      this._syncSearchClearBtn?.();
+      input.focus();
+      if (this._id('map-search-results')?.classList.contains('is-hidden')) {
+        this._renderQuickSearchDropdown?.();
+      }
+      const card = this._id('genealogy-card');
+      const frame = this._id('viewport-frame');
+      const sub = this._id('genealogy-sub');
+      // Reserve the picker's actual height below the header in an expanded mobile sheet.
+      const placeSearch = () => {
+        if (!card.classList.contains('is-sheet-expanded') || window.innerWidth > 900) return;
+        const top = sub.getBoundingClientRect().bottom - frame.getBoundingClientRect().top + 4;
+        box.style.setProperty('--compare-search-top', `${Math.round(top)}px`);
+        card.style.setProperty('--compare-search-space', `${Math.ceil(box.getBoundingClientRect().height + 8)}px`);
+      };
+      if (card && frame && sub && typeof ResizeObserver === 'function') {
+        const observer = new ResizeObserver(placeSearch);
+        this._personCompare.observer = observer;
+        observer.observe(box);
+        observer.observe(sub);
+        placeSearch();
+      }
+    }
+
+    _endPersonCompare() {
+      const session = this._personCompare;
+      if (!session) return;
+      this._personCompare = null;
+      session.observer?.disconnect();
+      this._id('genealogy-card')?.style.removeProperty('--compare-search-space');
+      const input = this._id('inp-map-search');
+      if (input) {
+        input.value = session.value;
+        if (session.label == null) input.removeAttribute('aria-label');
+        else input.setAttribute('aria-label', session.label);
+      }
+      const box = this._id('map-search-box');
+      box?.classList.remove('is-person-compare');
+      box?.style.removeProperty('--compare-search-top');
+      const button = this._id('act-person-compare');
+      if (button) {
+        button.classList.remove('is-active');
+        button.textContent = this.locale === 'en' ? 'Compare' : this._zh('对比');
+        button.removeAttribute('title');
+        button.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    _getCompareSuggestions(limit = 3) {
+      const profiles = this._comparisonProfiles();
+      if (!profiles || !profiles.length) return [];
+      const excluded = this._personCompare?.keys || new Set(profiles.map((p) => p.key));
+      const anchor = profiles[0];
+      const allProfiles = HistoricalAtlasController.PERSON_PROFILES || [];
+      const eligible = allProfiles.filter(
+        (p) => p && p.key && !p.isStory && !p.isRelic && !excluded.has(p.key)
+      );
+      if (!eligible.length) return [];
+
+      const spanOverlap = (a, b) => {
+        if (!Array.isArray(a?.span) || !Array.isArray(b?.span)) return 0;
+        return Math.min(a.span[1], b.span[1]) - Math.max(a.span[0], b.span[0]);
+      };
+      const sameEra = eligible
+        .map((p) => ({ p, ov: spanOverlap(anchor, p) }))
+        .filter(({ p, ov }) => ov >= 5 || (anchor.dynastyKey && p.dynastyKey === anchor.dynastyKey))
+        .sort((a, b) => {
+          const ovDiff = (b.ov >= 5 ? 1 : 0) - (a.ov >= 5 ? 1 : 0);
+          if (ovDiff !== 0) return ovDiff;
+          const jDiff = (b.p.journeyKey ? 1 : 0) - (a.p.journeyKey ? 1 : 0);
+          if (jDiff !== 0) return jDiff;
+          const evDiff = (b.p.evCount || 0) - (a.p.evCount || 0);
+          return evDiff !== 0 ? evDiff : b.ov - a.ov;
+        })
+        .map(({ p }) => p);
+
+      const crossEra = eligible
+        .filter((p) => p.dynastyKey !== anchor.dynastyKey && spanOverlap(anchor, p) < 5)
+        .sort((a, b) => {
+          const jDiff = (b.journeyKey ? 1 : 0) - (a.journeyKey ? 1 : 0);
+          if (jDiff !== 0) return jDiff;
+          return (b.evCount || 0) - (a.evCount || 0);
+        });
+      const crossJourneys = crossEra.filter((p) => p.journeyKey);
+      const h = [...String(anchor.key)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0);
+      const offset = crossJourneys.length ? h % crossJourneys.length : 0;
+      const rotatedCross = [
+        ...crossJourneys.slice(offset),
+        ...crossJourneys.slice(0, offset),
+        ...crossEra.filter((p) => !p.journeyKey),
+      ];
+
+      const picked = [];
+      const pickedKeys = new Set();
+      const pushUnique = (p) => {
+        if (!p || pickedKeys.has(p.key) || picked.length >= limit) return;
+        pickedKeys.add(p.key);
+        picked.push(p);
+      };
+      for (const p of sameEra.slice(0, Math.min(2, limit))) pushUnique(p);
+      for (const p of rotatedCross) pushUnique(p);
+      for (const p of sameEra.slice(2)) pushUnique(p);
+      for (const p of eligible) pushUnique(p);
+
+      const idxByKey = new Map();
+      const idx = typeof this._ensureSearchIndex === 'function' ? this._ensureSearchIndex() : [];
+      for (const item of idx) {
+        if (item.kind === 'person' && item.personProfile?.key) {
+          idxByKey.set(item.personProfile.key, item);
+        }
+      }
+      return picked.map((p) => idxByKey.get(p.key) || { kind: 'person', personProfile: p });
+    }
+
+    _addPersonComparison(item) {
+      const session = this._personCompare;
+      const profiles = this._comparisonProfiles();
+      const candidate = item?.personProfile;
+      if (!session || session.state !== this.activePerson || !profiles ||
+          item.kind !== 'person' || !candidate?.key || candidate.isStory || candidate.isRelic ||
+          session.keys.has(candidate.key)) return;
+      this._closeQuickSearch();
+      const story = this._returnStoryState;
+      this._returnStoryState = null;
+      if (!this.openPersonChronicle([...profiles, candidate], -1)) this._returnStoryState = story;
+    }
+
     _clearActivePerson() {
+      if (this._personCompare) this._closeQuickSearch();
       const hadTimer = Boolean(this.personTimer);
       if (this.personTimer) {
         clearInterval(this.personTimer);
@@ -26,7 +195,6 @@
       if (!this.activePerson) return;
       this.activePerson = null;
       this.activePersonEventIdx = -1;
-      this.personSharedOnly = false;
       this._returnMilestoneState = null;
       this._scheduleUrlSync();
       if (this.embed) this._syncEmbedBadge();
@@ -38,6 +206,8 @@
       }
       const vf = this._id('viewport-frame');
       if (vf) vf.classList.remove('has-active-person', 'has-person-overview-lines');
+      const cardEl = this._id('genealogy-card');
+      if (cardEl && cardEl.classList) cardEl.classList.remove('is-person-step');
       const kickerEl = this._id('txt-genealogy-kicker');
       if (kickerEl) {
         kickerEl.textContent = this.uiStr('trace_kicker', '点地溯源 · 古今政区沿革');
@@ -46,23 +216,26 @@
       this._syncDocumentSeoMeta();
     }
 
-    // `unknown` ('birth' | 'death' | 'both') marks years the sources do not record: the number
-    // stays in the data to place the person on the timeline, but is shown as a question mark.
+    // `unknown` ('birth' | 'death' | 'both' | 'present') marks unrecorded years ('?') or ongoing relics ('今'/'present').
     _formatPersonSpan(span, isAdhoc = false, unknown = '') {
       if (!span || isAdhoc || span.length < 2) return '';
       const [y0, y1] = span;
       if (y0 === undefined || y1 === undefined) return '';
       const noBirth = unknown === 'birth' || unknown === 'both';
       const noDeath = unknown === 'death' || unknown === 'both';
+      const isPresent = unknown === 'present';
       if (this.locale === 'en') {
         const b = noBirth ? '?' : Math.abs(y0);
+        if (isPresent) {
+          return y0 <= 0 ? ` (${b}${noBirth ? '' : ' BCE'} – present)` : ` (${b}–present)`;
+        }
         const d = noDeath ? '?' : Math.abs(y1);
         if (y0 <= 0 && y1 <= 0) return ` (${b}–${d} BCE)`;
         if (y0 <= 0 && y1 > 0) return ` (${b}${noBirth ? '' : ' BCE'} – ${d}${noDeath ? '' : ' CE'})`;
         return ` (${b}–${d})`;
       }
       const fZh = (y) => (y <= 0 ? `前${-y}` : `${y}`);
-      return `（${noBirth ? '？' : fZh(y0)}—${noDeath ? '？' : fZh(y1)}）`;
+      return `（${noBirth ? '？' : fZh(y0)}—${isPresent ? '今' : noDeath ? '？' : fZh(y1)}）`;
     }
 
     _tailorPersonEvent(profile, tokens, d, year, rawSite, rawSiteEn, rawCoord, textZh, textEn, src) {
@@ -172,7 +345,10 @@
           if (!hitPart) {
             let bestDist = Infinity;
             for (const sp of siteParts) {
-              const r = this.resolvePlace(this._stripPromptParenthetical(sp), year, d);
+              const r =
+                typeof this.resolvePlace === 'function'
+                  ? this.resolvePlace(this._stripPromptParenthetical(sp), year, d)
+                  : null;
               if (r && r.kind !== 'event_site') {
                 const dist = this.projector.greatCircleKm(rawCoord, [r.lng, r.lat]);
                 if (dist < bestDist) {
@@ -197,7 +373,7 @@
           };
           if (fallbackCoords[bareChosen]) {
             chosenCoord = fallbackCoords[bareChosen];
-          } else {
+          } else if (typeof this.resolvePlace === 'function') {
             const resolved = this.resolvePlace(bareChosen, year, d);
             if (resolved && resolved.kind !== 'event' && resolved.kind !== 'event_site') {
               chosenCoord = [resolved.lng, resolved.lat];
@@ -306,6 +482,8 @@
             campColor: (campInfo && campInfo.color) || '',
             campCalmColor: (campInfo && campInfo.calmColor) || '',
             vectorColor: (vecCampInfo && vecCampInfo.color) || '',
+            vectorStyle: st.vectorStyle || '',
+            labelPos: st.labelPos || '',
             fromStopIdx: typeof st.fromStopIdx === 'number' ? st.fromStopIdx : -1,
             fromLabelZh: st.fromLabelZh || '',
             fromLabelEn: st.fromLabelEn || '',
@@ -325,6 +503,7 @@
             prevStopCoord: sIdx > 0 ? profile.stops[sIdx - 1].coord : null,
             quoteZh: st.quoteZh || '',
             quoteEn: st.quoteEn || '',
+            labelPos: st.labelPos || '',
             dynasty: dyn,
             siteZh: st.ancientZh,
             siteEn: st.ancientEn || this._enDict(st.ancientZh),
@@ -385,6 +564,7 @@
             prevStopCoord: sIdx > 0 ? journeyStops[sIdx - 1].coord : null,
             quoteZh: st.quoteZh || '',
             quoteEn: st.quoteEn || '',
+            labelPos: st.labelPos || '',
             dynasty: dyn,
             siteZh: st.ancientZh,
             siteEn: st.ancientEn || this._enDict(st.ancientZh),
@@ -464,6 +644,7 @@
           const rawSite = m.site || d.seat || '';
           if (profile.key === 'liubang' && m.year === -207 && rawSite.startsWith('巨鹿')) continue;
           if (profile.key === 'sunquan' && m.year === 230 && rawSite.startsWith('夷洲')) continue;
+          if (profile.key === 'yuefei' && m.year === 1141 && rawSite.startsWith('淮河')) continue;
           const mKey = `${d.key}:${m.year}`;
           const mHit = this.enLocale.milestones && this.enLocale.milestones[mKey];
           const rawSiteEn =
@@ -826,7 +1007,9 @@
     _resolvePersonInitialIdx(events, initialIdx) {
       if (!Array.isArray(events) || !events.length) return -1;
       if (typeof initialIdx === 'number') {
-        return initialIdx >= 0 && initialIdx < events.length ? initialIdx : -1;
+        if (!Number.isFinite(initialIdx)) return -1;
+        const idx = Math.trunc(initialIdx) || 0;
+        return idx >= 0 && idx < events.length ? idx : -1;
       }
       if (initialIdx && typeof initialIdx === 'object' && Number.isFinite(initialIdx.nearYear)) {
         const targetYear = initialIdx.nearYear;
@@ -939,7 +1122,7 @@
       this._dismissTraceOnboarding();
       this.stopAutoplay();
       if (this.challenge) this.stopChallenge(true);
-      this.clearCustomRoute();
+      if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
       this.closeMilestoneBalloon();
       if (typeof this._clearActiveTrace === 'function') this._clearActiveTrace();
       if (this.ghostTimer) {
@@ -952,8 +1135,8 @@
         this.hoverTip.classList.remove('is-interactive');
       }
 
+      if (this._personCompare) this._closeQuickSearch();
       this.activePerson = state;
-      this.personSharedOnly = false;
       if (state.profile && state.profile.isStory) {
         this._returnStoryState = null;
         this._returnMilestoneState = null;
@@ -1033,11 +1216,15 @@
     }
 
     openJourneyAsPerson(journeyKey, stopIdx = -1) {
+      const normStopIdx =
+        typeof stopIdx === 'number' && Number.isFinite(stopIdx)
+          ? Math.trunc(stopIdx) || 0
+          : -1;
       const needDetail = !this._isLoreDetailLoaded();
       if (!this.openPersonChronicle(journeyKey, -1)) {
         if (needDetail) {
           this._ensureLoreDetail().then(() => {
-            this.openJourneyAsPerson(journeyKey, stopIdx);
+            this.openJourneyAsPerson(journeyKey, normStopIdx);
           });
           return true;
         }
@@ -1045,19 +1232,19 @@
       }
       const applyStop = () => {
         if (
-          stopIdx >= 0 &&
+          normStopIdx >= 0 &&
           this.activePerson &&
           this.activePerson.profile &&
           this.activePerson.profile.key === journeyKey &&
           this.activePerson.events.length
         ) {
-          const matchIdx = this.activePerson.events.findIndex((ev) => ev.journeyStopIdx === stopIdx);
+          const matchIdx = this.activePerson.events.findIndex((ev) => ev.journeyStopIdx === normStopIdx);
           const targetIdx =
-            matchIdx >= 0 ? matchIdx : Math.min(this.activePerson.events.length - 1, stopIdx);
+            matchIdx >= 0 ? matchIdx : Math.min(this.activePerson.events.length - 1, normStopIdx);
           this.selectPersonEvent(targetIdx, true);
         }
       };
-      if (stopIdx >= 0) {
+      if (normStopIdx >= 0) {
         if (needDetail) {
           this._ensureLoreDetail().then(applyStop);
         } else {
@@ -1111,26 +1298,34 @@
 
     selectPersonEvent(idx, panCamera = true) {
       if (!this.activePerson || !this.activePerson.events.length) return;
+      const rawIdx = Number(idx);
+      if (!Number.isFinite(rawIdx)) return;
+      const normIdx = Math.trunc(rawIdx) || 0;
       this._scheduleUrlSync();
       const events = this.activePerson.events;
-      if (idx < 0) {
+      if (normIdx < 0) {
         this.activePersonEventIdx = -1;
         this._renderPersonPinsOverlay();
         this._renderPersonChronicleCard(true);
         if (panCamera) {
-          const ovEvents =
-            this.activePerson.isMulti &&
-            this.personSharedOnly &&
-            this.activePerson.sameTimeCount > 0
-              ? events.filter((e) => e.isSharedEncounter)
-              : null;
-          this._framePersonOverview(ovEvents);
+          this._framePersonOverview(null);
         }
         return;
       }
-      const clamped = Math.max(0, Math.min(events.length - 1, idx));
+      const clamped = Math.max(0, Math.min(events.length - 1, normIdx));
       this.activePersonEventIdx = clamped;
       const ev = events[clamped];
+      if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+        const cardEl = this._id('genealogy-card');
+        if (
+          cardEl &&
+          cardEl.classList &&
+          cardEl.classList.contains('is-sheet-expanded') &&
+          typeof this.toggleGenealogySheetExpand === 'function'
+        ) {
+          this.toggleGenealogySheetExpand(false);
+        }
+      }
       this.closeMilestoneBalloon();
       this._inPersonSync = true;
       this._runWithDeferredTypography(() => {
@@ -1361,15 +1556,7 @@
 
     _getNavigablePersonEventIdxs() {
       if (!this.activePerson || !Array.isArray(this.activePerson.events)) return [];
-      const { events, isMulti, sameTimeCount } = this.activePerson;
-      if (isMulti && this.personSharedOnly && sameTimeCount > 0) {
-        const sharedIdxs = [];
-        events.forEach((ev, idx) => {
-          if (ev.isSharedEncounter) sharedIdxs.push(idx);
-        });
-        if (sharedIdxs.length) return sharedIdxs;
-      }
-      return events.map((_, idx) => idx);
+      return this.activePerson.events.map((_, idx) => idx);
     }
 
     stepPersonEvent(delta) {
@@ -1930,7 +2117,8 @@
                 [{ ...segInfo, toIdx: curIdx }],
                 curIdx,
                 mainVecColor,
-                false
+                false,
+                { retreat: curEv.vectorStyle === 'retreat' }
               );
               if (isStory && stepOriginIdx < 0 && (curEv.fromLabelZh || curEv.fromLabelEn)) {
                 renderOriginBead(
@@ -1957,7 +2145,8 @@
                   [{ ...pSeg, toIdx: curIdx }],
                   curIdx,
                   pColor,
-                  false
+                  false,
+                  { retreat: pr.style === 'retreat' }
                 );
                 if (
                   (typeof pr.fromStopIdx !== 'number' || pr.fromStopIdx < 0) &&
@@ -2066,17 +2255,9 @@
         ) {
           continue;
         }
-        const isFilteredOutInOverview = Boolean(
-          isMulti &&
-            curIdx < 0 &&
-            this.personSharedOnly &&
-            this.activePerson.sameTimeCount > 0 &&
-            !isShared
-        );
         const dimmed =
           (!isShared && !isCur && !isPeerSync && isTrackDimmed(ev.personIdx)) ||
-          isOtherStep ||
-          isFilteredOutInOverview;
+          isOtherStep;
         const isPeerPassed =
           curIdx < 0 || dimmed || isStepOrigin || isPeerSync
             ? true
@@ -2100,6 +2281,39 @@
             : ev.personColor || '#9e3a26';
 
         const cyclePeers = cl.stackPeers || cl.peers;
+        let inDxAttr = {};
+        if (isCur) {
+          const incomingCoords = [];
+          if (soloOriginCoord) incomingCoords.push(soloOriginCoord);
+          if (isStory && Array.isArray(ev.prongs)) {
+            for (const pr of ev.prongs) {
+              if (pr && Array.isArray(pr.fromCoord)) incomingCoords.push(pr.fromCoord);
+            }
+          }
+          if (isMulti && Array.isArray(multiLegs)) {
+            for (const leg of multiLegs) {
+              if (leg && Array.isArray(leg.fromCoord)) incomingCoords.push(leg.fromCoord);
+            }
+          }
+          let sumX = 0;
+          let sumY = 0;
+          for (const oc of incomingCoords) {
+            const [ox, oy] = this.projector.toScreen(oc[0], oc[1]);
+            const inDx = sx - ox;
+            const inDy = sy - oy;
+            const dist = Math.hypot(inDx, inDy);
+            if (dist > 4) {
+              sumX += inDx / dist;
+              sumY += inDy / dist;
+            }
+          }
+          if (Math.hypot(sumX, sumY) > 0.15) {
+            inDxAttr = {
+              'data-in-dx': (sumX * 20).toFixed(1),
+              'data-in-dy': (sumY * 20).toFixed(1),
+            };
+          }
+        }
         const g = this._svgNode(
           'g',
           {
@@ -2111,6 +2325,8 @@
             'data-base-ox': cl.ox.toFixed(2),
             'data-base-oy': cl.oy.toFixed(2),
             'data-stop-idx': String(idx),
+            ...(ev.labelPos ? { 'data-label-pos': ev.labelPos } : {}),
+            ...inDxAttr,
             ...(cyclePeers && cyclePeers.length > 1
               ? { 'data-peer-idxs': `,${cyclePeers.join(',')},` }
               : {}),
@@ -2118,7 +2334,7 @@
           this.grpJourney
         );
         g.style.color = pinColor;
-        if (dimmed) g.style.opacity = isOtherStep || isFilteredOutInOverview ? '0.24' : '0.36';
+        if (dimmed) g.style.opacity = isOtherStep ? '0.24' : '0.36';
 
         const inner = this._svgNode(
           'g',
@@ -2188,20 +2404,142 @@
           numTxt.textContent = String(idx + 1);
         } else {
           const rDisc = isCur ? 7.4 : isMulti ? 5.4 : 5.6;
-          if (isCur) {
-            this._svgNode('circle', { class: 'jn-pulse', r: 11.4 }, inner);
-          } else if (!isStory && cl.stackCount > 1 && !dimmed) {
-            this._svgNode('circle', { class: 'jn-stack-ring', r: (rDisc + 2.1).toFixed(1) }, inner);
+          const curStepNum = isMulti ? idx + 1 : ev.personStepNum || idx + 1;
+          const stackNums =
+            !isMulti && !isStory && cl.stackCount > 1
+              ? (cl.stackPeers || [idx])
+                  .map((pIdx) => events[pIdx]?.personStepNum || pIdx + 1)
+                  .sort((a, b) => a - b)
+              : null;
+          const compactStackLabel = stackNums ? stackNums.join('·') : '';
+          const useStackPill = Boolean(
+            stackNums &&
+              (stackNums.length === 2 ||
+                (stackNums.length === 3 && compactStackLabel.length <= 5))
+          );
+          if (useStackPill && isCur) {
+            const pillH = 14.4;
+            const slotW = stackNums.some((n) => n >= 10) ? 12.6 : 11.2;
+            const pillW = slotW * stackNums.length + 3.6;
+            this._svgNode(
+              'rect',
+              {
+                class: 'jn-pulse jn-pulse-pill',
+                x: (-pillW * 0.5 - 2.4).toFixed(1),
+                y: (-pillH * 0.5 - 2.4).toFixed(1),
+                width: (pillW + 4.8).toFixed(1),
+                height: (pillH + 4.8).toFixed(1),
+                rx: (pillH * 0.5 + 2.4).toFixed(1),
+              },
+              inner
+            );
+            this._svgNode(
+              'rect',
+              {
+                class: 'jn-stack-cur-pill',
+                x: (-pillW * 0.5).toFixed(1),
+                y: (-pillH * 0.5).toFixed(1),
+                width: pillW.toFixed(1),
+                height: pillH.toFixed(1),
+                rx: (pillH * 0.5).toFixed(1),
+              },
+              inner
+            );
+            stackNums.forEach((num, k) => {
+              const cx = (k - (stackNums.length - 1) * 0.5) * slotW;
+              if (num === curStepNum) {
+                this._svgNode(
+                  'circle',
+                  { class: 'jn-stack-cur-dot', cx: cx.toFixed(1), cy: '0', r: '5.7' },
+                  inner
+                );
+              }
+              const numTxt = this._svgNode(
+                'text',
+                {
+                  class: `jn-num ${num === curStepNum ? 'is-stack-cur-active' : 'is-stack-cur-peer'}`,
+                  x: cx.toFixed(1),
+                  y: '0.5',
+                },
+                inner
+              );
+              numTxt.textContent = String(num);
+            });
+          } else if (useStackPill) {
+            const pillH = rDisc * 2;
+            const pillW =
+              compactStackLabel.length <= 3
+                ? 21.6
+                : compactStackLabel.length === 4
+                  ? 25.6
+                  : 29.6;
+            this._svgNode(
+              'rect',
+              {
+                class: 'jn-disc is-stack-pill',
+                x: (-pillW * 0.5).toFixed(1),
+                y: (-pillH * 0.5).toFixed(1),
+                width: pillW.toFixed(1),
+                height: pillH.toFixed(1),
+                rx: (pillH * 0.5).toFixed(1),
+              },
+              inner
+            );
+            const numTxt = this._svgNode(
+              'text',
+              { class: 'jn-num is-stack-pill-num', y: '0.5' },
+              inner
+            );
+            numTxt.textContent = compactStackLabel;
+          } else {
+            if (isCur) {
+              this._svgNode('circle', { class: 'jn-pulse', r: 11.4 }, inner);
+            } else if (!isStory && cl.stackCount > 1 && !dimmed) {
+              this._svgNode('circle', { class: 'jn-stack-ring', r: (rDisc + 2.1).toFixed(1) }, inner);
+            }
+            this._svgNode('circle', { class: 'jn-disc', r: rDisc }, inner);
+            const numTxt = this._svgNode('text', { class: 'jn-num', y: '0.5' }, inner);
+            numTxt.textContent = String(curStepNum);
+            if (stackNums && stackNums.length >= 3 && !dimmed) {
+              const badgeTxt = `×${stackNums.length}`;
+              const bw = badgeTxt.length >= 3 ? 14.4 : 11.8;
+              const bh = 8.4;
+              const bx = rDisc + 3.2;
+              const by = -rDisc * 0.78;
+              this._svgNode(
+                'rect',
+                {
+                  class: 'jn-stack-count-bg',
+                  x: (bx - bw * 0.5).toFixed(1),
+                  y: (by - bh * 0.5).toFixed(1),
+                  width: bw.toFixed(1),
+                  height: bh.toFixed(1),
+                  rx: (bh * 0.5).toFixed(1),
+                },
+                inner
+              );
+              const cntEl = this._svgNode(
+                'text',
+                { class: 'jn-stack-count-txt', x: bx.toFixed(1), y: (by + 0.35).toFixed(1) },
+                inner
+              );
+              cntEl.textContent = badgeTxt;
+            }
           }
-          this._svgNode('circle', { class: 'jn-disc', r: rDisc }, inner);
-          const numTxt = this._svgNode('text', { class: 'jn-num', y: '0.5' }, inner);
-          numTxt.textContent = String(isMulti ? idx + 1 : ev.personStepNum || idx + 1);
+          if (stackNums && stackNums.length > 1) {
+            const tipSite =
+              this.locale === 'en' ? ev.siteEn || this.trTerm(ev.siteZh) : this._zh(ev.siteZh);
+            const tip = this._svgNode('title', {}, g);
+            tip.textContent =
+              this.locale === 'en'
+                ? `${tipSite} (Stops ${stackNums.join(', ')} — click to cycle)`
+                : this._zh(`${tipSite}（第 ${stackNums.join('、')} 站，点击切换）`);
+          }
         }
 
         const showStartLbl = isMulti && (ev.personStepIdx === 0 || isStepOrigin) && !dimmed;
         if (
           !isOtherStep &&
-          !isFilteredOutInOverview &&
           (isPeerSync || labelOwnerByIdx.has(idx) || (isMulti && (isShared || isCur || showStartLbl)))
         ) {
           const fullLbl =
@@ -2271,15 +2609,16 @@
         isMulti,
         tracks,
         events,
-        sameTimeCount,
       } = this.activePerson;
       const curIdx = this.activePersonEventIdx;
+      const cardEl = this._id('genealogy-card');
+      if (cardEl && cardEl.classList) cardEl.classList.toggle('is-person-step', curIdx >= 0);
       const isEn = this.locale === 'en';
       const isAdhoc = String(profile.key || '').startsWith('adhoc_');
       const listEl = this._id('genealogy-timeline');
       const stateKey = (profiles || [profile]).map((p) => p.key).join(',');
       const personCardKey = `${stateKey}:${this._effectiveRenderedLocale()}:${events.length}:${Boolean(
-        this.personSharedOnly
+        this._isLoreDetailLoaded()
       )}`;
       if (
         preserveScroll &&
@@ -2289,9 +2628,8 @@
         listEl.children.length > 0
       ) {
         const ovBtn = this._id('act-person-overview');
-        if (ovBtn) ovBtn.classList.toggle('is-active', curIdx < 0);
-        const shBtn = this._id('act-person-shared-only');
-        if (shBtn) shBtn.classList.toggle('is-active', Boolean(this.personSharedOnly));
+        if (ovBtn && ovBtn.classList) ovBtn.classList.toggle('is-hidden', curIdx < 0);
+        this._renderPersonStepDots(events, curIdx, isEn);
         this._renderPersonFooter(events, curIdx, isEn);
         if (this.locale === 'zh-tw') this._applyZhHantDom(this._id('genealogy-foot'));
         let activeLi = null;
@@ -2340,41 +2678,12 @@
               const name = escHtml(isEn ? tr.profile.en : tr.profile.zh);
               return (
                 `<span class="mp-title-person" style="--track-color:${tr.color}">` +
-                `<button type="button" class="mp-title-solo" data-solo-key="${escHtml(tr.profile.key)}" title="${
-                  isEn ? 'View solo chronicle' : '单独查看此人行迹'
-                }">` +
                 `<span class="mp-title-dot" style="background:${tr.color}"></span>` +
                 `<span>${name}</span>` +
-                `</button>` +
-                `<button type="button" class="mp-title-remove" data-remove-key="${escHtml(tr.profile.key)}" title="${
-                  isEn ? 'Remove' : '移除'
-                }">×</button>` +
                 `</span>`
               );
             })
             .join('<span class="mp-title-sep">×</span>');
-          headingEl.querySelectorAll('.mp-title-solo').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              const soloKey = btn.dataset.soloKey;
-              const visTracks = this._getVisiblePersonTracks();
-              const isAlreadySoleOnMap =
-                visTracks.length === 1 && visTracks[0].profile && visTracks[0].profile.key === soloKey;
-              if (!isAlreadySoleOnMap && visTracks.every((t) => !t.profile || t.profile.key !== soloKey)) {
-                const firstIdx = events.findIndex((e) => e.personKey === soloKey);
-                if (firstIdx >= 0) {
-                  this.selectPersonEvent(firstIdx, true);
-                  return;
-                }
-              }
-              this.openPersonChronicle(soloKey, -1);
-            });
-          });
-          headingEl.querySelectorAll('.mp-title-remove').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              const rem = profiles.filter((p) => p.key !== btn.dataset.removeKey);
-              if (rem.length) this.openPersonChronicle(rem, -1);
-            });
-          });
         } else {
           const spanStr = this._formatPersonSpan(profile.span, isAdhoc, profile.spanUnknown);
           headingEl.textContent = `${isEn ? profile.en : profile.zh}${spanStr}`;
@@ -2387,12 +2696,22 @@
       const loreEl = this._id('genealogy-lore');
       if (loreEl) {
         if (isMulti) {
+          const isAdhocTrack = (tr) => String(tr.profile.key || '').startsWith('adhoc_');
           const validSpans = tracks
             .map((tr) => ({
               tr,
               span: Array.isArray(tr.profile.span) ? tr.profile.span : null,
             }))
-            .filter((item) => item.span);
+            .filter(
+              (item) =>
+                item.span &&
+                item.span.length >= 2 &&
+                !item.tr.profile.spanUnknown &&
+                !isAdhocTrack(item.tr) &&
+                item.span.slice(0, 2).every(Number.isFinite) &&
+                item.span[1] >= item.span[0]
+            );
+          const completeDates = validSpans.length === tracks.length;
           let minSpan = Infinity;
           let maxSpan = -Infinity;
           let ovStart = -Infinity;
@@ -2403,9 +2722,15 @@
             if (span[0] > ovStart) ovStart = span[0];
             if (span[1] < ovEnd) ovEnd = span[1];
           }
-          const hasCommonOverlap = validSpans.length >= 2 && ovEnd >= ovStart;
+          const hasCommonOverlap = completeDates && validSpans.length >= 2 && ovEnd >= ovStart;
           const ovYears = hasCommonOverlap ? Math.max(1, ovEnd - ovStart + 1) : 0;
-          const badgeLabel = isEn ? 'Co-Lifespan' : '同世交集';
+          const badgeLabel = !completeDates
+            ? isEn
+              ? 'Lifespans'
+              : '生卒并观'
+            : isEn
+              ? 'Co-Lifespan'
+              : '同世交集';
           const rangeLabel = hasCommonOverlap
             ? isEn
               ? `${ovYears} yrs (${fmtYrShort(ovStart)}–${fmtYrShort(ovEnd)})`
@@ -2415,7 +2740,7 @@
               : `隔代并观 · 跨 ${Math.max(1, maxSpan - minSpan)} 载`;
 
           let ganttHtml = '';
-          if (validSpans.length >= 2 && maxSpan > minSpan) {
+          if (completeDates && validSpans.length >= 2 && maxSpan > minSpan) {
             const totalW = Math.max(1, maxSpan - minSpan);
             const ovLeft = hasCommonOverlap ? ((ovStart - minSpan) / totalW) * 100 : 0;
             const ovWidth = hasCommonOverlap ? Math.max(1.5, ((ovEnd - ovStart) / totalW) * 100) : 0;
@@ -2446,6 +2771,26 @@
             ganttHtml = `<div class="mp-span-chart">${rowsHtml}</div>`;
           }
 
+          const headBodyHtml = !completeDates
+            ? tracks
+                .map((tr) => {
+                  const pName = escHtml(isEn ? tr.profile.en : tr.profile.zh);
+                  const isAdhocTr = isAdhocTrack(tr);
+                  const rawSpan = Array.isArray(tr.profile.span) ? tr.profile.span : null;
+                  const validSpanPair =
+                    rawSpan &&
+                    rawSpan.length >= 2 &&
+                    rawSpan.slice(0, 2).every(Number.isFinite) &&
+                    rawSpan[1] >= rawSpan[0];
+                  const spanStr = validSpanPair
+                    ? this._formatPersonSpan(rawSpan, isAdhocTr, tr.profile.spanUnknown)
+                    : '';
+                  const labelSpan = spanStr || (isEn ? ' (?–?)' : '（？—？）');
+                  return `<span class="pass-lore-desc"><span style="color:${tr.color};font-weight:600">${pName}</span>${escHtml(labelSpan)}</span>`;
+                })
+                .join('')
+            : `<span class="pass-lore-range">${rangeLabel}</span>`;
+
           const sharedStops = [];
           events.forEach((ev, idx) => {
             if (!ev.isSharedEncounter) return;
@@ -2458,27 +2803,16 @@
               `<span class="mp-lore-lbl">${isEn ? 'Encounters:' : '际会：'}</span>` +
               sharedStops
                 .slice(0, 6)
-                .map(
-                  (st) =>
-                    `<button type="button" class="mp-inline-link is-shared-jump" data-jump-idx="${st.idx}">${escHtml(
-                      st.label
-                    )}</button>`
-                )
+                .map((st) => `<span class="mp-meet-stop">${escHtml(st.label)}</span>`)
                 .join('<span class="mp-dot-sep">·</span>') +
               `</div>`
             : '';
 
           loreEl.innerHTML =
-            `<div class="pass-lore-head"><span class="pass-lore-badge">${badgeLabel}</span><span class="pass-lore-range">${rangeLabel}</span></div>` +
+            `<div class="pass-lore-head"><span class="pass-lore-badge">${badgeLabel}</span>${headBodyHtml}</div>` +
             ganttHtml +
             sharedLineHtml;
           loreEl.classList.remove('is-hidden');
-          loreEl.querySelectorAll('.is-shared-jump').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              const jIdx = Number(btn.dataset.jumpIdx);
-              if (!Number.isNaN(jIdx)) this.selectPersonEvent(jIdx, true);
-            });
-          });
         } else {
           const subTitle = isEn ? profile.courtesyEn || '' : profile.courtesyZh || '';
           const badgeLabel = profile.isStory
@@ -2492,10 +2826,7 @@
               : isEn
                 ? 'Biography'
                 : '人物小传';
-          const descText =
-            profile.isRelic || profile.isStory
-              ? (isEn ? profile.descEn : profile.descZh) || ''
-              : '';
+          const descText = (isEn ? profile.descEn : profile.descZh) || '';
 
           if (subTitle || descText) {
             let campLegendHtml = '';
@@ -2507,12 +2838,12 @@
                       isEn ? c.en : c.zh
                     )}</span></span>`
                 )
-                .join('<span class="story-camp-vs">⚔</span>');
+                .join(`<span class="story-camp-vs">${isEn ? 'vs.' : '对'}</span>`);
               campLegendHtml = `<div class="story-camp-legend">${cItems}</div>`;
             }
             loreEl.innerHTML =
-              `<div class="pass-lore-head"><span class="pass-lore-badge">${badgeLabel}</span><span class="pass-lore-range">${subTitle}</span></div>` +
-              (descText ? `<div class="pass-lore-desc">${descText}</div>` : '') +
+              `<div class="pass-lore-head"><span class="pass-lore-badge">${badgeLabel}</span><span class="pass-lore-range">${escHtml(subTitle)}</span></div>` +
+              (descText ? `<div class="pass-lore-desc">${escHtml(descText)}</div>` : '') +
               campLegendHtml;
             loreEl.classList.remove('is-hidden');
           } else {
@@ -2558,14 +2889,6 @@
                       )
                 )}</button>`
               : '';
-        const sharedFilterBtn =
-          isMulti && sameTimeCount > 0
-            ? `<button type="button" class="gen-filter-pill${
-                this.personSharedOnly ? ' is-active' : ''
-              }" id="act-person-shared-only" title="${
-                isEn ? 'Filter to shared encounters only' : '仅看多人同途交汇节点'
-              }">${isEn ? `Shared ${sameTimeCount}` : `同途 ${sameTimeCount}`}</button>`
-            : '';
         const tSlug = !isMulti
           ? profile.isStory
             ? `story-${profile.key}`
@@ -2579,17 +2902,33 @@
         const topicLinkBtn = tSlug
           ? `<a class="topic-inline-link" href="topics/${escHtml(tSlug)}.html" data-track="${topicTrack}" target="_blank" rel="noopener" title="${isEn ? 'Topic guide' : '查阅专题图志'}">${isEn ? 'Guide' : '图志'}</a>`
           : '';
+        const compareBtn = this._comparisonProfiles()
+          ? `<button type="button" class="gen-filter-pill${this._personCompare ? ' is-active' : ''}"
+              id="act-person-compare" aria-controls="map-search-box" aria-expanded="${Boolean(this._personCompare)}">${this._personCompare ? (isEn ? 'Cancel' : this._zh('取消')) : (isEn ? 'Compare' : this._zh('对比'))}</button>`
+          : '';
+        if (subEl.classList) subEl.classList.remove('is-actions-only');
         subEl.innerHTML =
           `<span>${summaryTxt}</span>` +
           `<span class="person-sub-actions">` +
           `${returnStoryBtn}` +
-          `${sharedFilterBtn}` +
-          `${topicLinkBtn}` +
+          `${topicLinkBtn}${compareBtn}` +
           `<button type="button" class="gen-filter-pill${
-            curIdx < 0 ? ' is-active' : ''
-          }" id="act-person-overview">${isEn ? 'Overview' : '全图总览'}</button>` +
+            curIdx < 0 ? ' is-hidden' : ''
+          }" id="act-person-overview">${isEn ? '← Overview' : '← 全图总览'}</button>` +
           `</span>`;
 
+        const comparePill = this._id('act-person-compare');
+        if (comparePill) {
+          comparePill.addEventListener('mousedown', (e) => {
+            if (this._personCompare) e.preventDefault();
+          });
+          comparePill.addEventListener('click', () => {
+            if (this._personCompare) {
+              this._closeQuickSearch();
+              comparePill.focus();
+            } else this._startPersonCompare();
+          });
+        }
         const retBtn = this._id('act-return-story');
         if (retBtn && this._returnStoryState) {
           retBtn.addEventListener('click', () => {
@@ -2615,27 +2954,7 @@
             this._frameMilestoneAnchors(dyn, m, { isMapChange: true });
           });
         }
-        const shBtn = this._id('act-person-shared-only');
-        if (shBtn) {
-          shBtn.addEventListener('click', () => {
-            this.personSharedOnly = !this.personSharedOnly;
-            if (
-              this.personSharedOnly &&
-              this.activePersonEventIdx >= 0 &&
-              !events[this.activePersonEventIdx]?.isSharedEncounter
-            ) {
-              this.activePersonEventIdx = -1;
-              this._scheduleUrlSync();
-            }
-            this._renderPersonPinsOverlay();
-            this._renderPersonChronicleCard(false);
-            if (this.activePersonEventIdx < 0) {
-              this._framePersonOverview(
-                this.personSharedOnly ? events.filter((e) => e.isSharedEncounter) : null
-              );
-            }
-          });
-        }
+
         const ovBtn = this._id('act-person-overview');
         if (ovBtn) {
           ovBtn.addEventListener('click', () => {
@@ -2643,6 +2962,7 @@
           });
         }
       }
+      this._renderPersonStepDots(events, curIdx, isEn);
       this._renderPersonFooter(events, curIdx, isEn);
 
       const scrollEl = this._id('genealogy-body') || listEl;
@@ -2655,8 +2975,6 @@
         const isShared = Boolean(ev.isSharedEncounter);
         const li = document.createElement('li');
         const intersectRowCls = isShared ? ' is-intersect-row' : '';
-        const hiddenCls =
-          this.personSharedOnly && isMulti && sameTimeCount > 0 && !isShared ? ' is-hidden' : '';
         const actTitle = profile.isStory ? (isEn ? ev.actEn : ev.actZh) || '' : '';
         if (actTitle) {
           const actLi = document.createElement('li');
@@ -2664,7 +2982,7 @@
           actLi.innerHTML = `<span class="story-act-head">${escHtml(actTitle)}</span>`;
           listEl.appendChild(actLi);
         }
-        li.className = `person-ev-row${idx === curIdx ? ' is-current' : ''}${intersectRowCls}${hiddenCls}`;
+        li.className = `person-ev-row${idx === curIdx ? ' is-current' : ''}${intersectRowCls}`;
         if (profile.isStory && ev.campColor) {
           li.style.setProperty('--camp-color', ev.campColor);
         }
@@ -2832,7 +3150,7 @@
             : -1
           : navPos >= 0 && navPos + 1 < navIdxs.length
             ? navIdxs[navPos + 1]
-            : curIdx + 1 < events.length && !this.personSharedOnly
+            : curIdx + 1 < events.length
               ? curIdx + 1
               : -1;
       const next = nextIdx >= 0 ? events[nextIdx] : null;
@@ -2855,16 +3173,88 @@
       } else {
         nextLabel = isEn ? 'Back to overview' : '回到全图总览';
       }
+      const isPlaying = Boolean(this.personTimer);
+      const playLabel = isPlaying
+        ? isEn
+          ? 'Pause'
+          : this._zh('暂停')
+        : isEn
+          ? 'Autoplay'
+          : this._zh('自动播放');
       footEl.innerHTML =
+        `<button type="button" class="gen-foot-play${isPlaying ? ' is-playing' : ''}" id="act-person-play" aria-pressed="${isPlaying}">${
+          isPlaying ? SVG_ICONS.pause : SVG_ICONS.play
+        }<span>${playLabel}</span></button>` +
         `<button type="button" class="gen-foot-next" id="act-person-next"><span>${nextLabel}</span>${SVG_ICONS.arrowRight}</button>`;
       footEl.classList.remove('is-hidden');
+      const playBtn = footEl.querySelector('#act-person-play');
+      if (playBtn) {
+        playBtn.addEventListener('click', () => this.togglePersonAutoplay());
+      }
       const nextBtn = footEl.querySelector('#act-person-next');
       if (nextBtn) {
         nextBtn.addEventListener('click', () => this.selectPersonEvent(next ? nextIdx : -1, true));
       }
     }
 
+    _renderPersonStepDots(events, curIdx, isEn) {
+      let dotsEl = this._id('person-step-dots');
+      if (curIdx < 0 || !Array.isArray(events) || events.length < 2) {
+        if (dotsEl) {
+          if (dotsEl.classList) dotsEl.classList.add('is-hidden');
+          dotsEl.innerHTML = '';
+        }
+        return;
+      }
+      if (!dotsEl) {
+        const bodyEl = this._id('genealogy-body');
+        const parent = bodyEl && bodyEl.parentNode;
+        if (!parent || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+          return;
+        }
+        dotsEl = document.createElement('div');
+        dotsEl.id = 'person-step-dots';
+        dotsEl.className = 'person-step-dots';
+        if (typeof parent.insertBefore === 'function') {
+          parent.insertBefore(dotsEl, bodyEl);
+        }
+      }
+      if (!dotsEl) return;
+      if (events.length > 15) {
+        const curColor =
+          (events[curIdx] && (events[curIdx].campColor || events[curIdx].personColor)) || '#b53826';
+        const pct = (((curIdx + 1) / events.length) * 100).toFixed(1);
+        dotsEl.innerHTML = `<div class="psd-track" aria-hidden="true"><span class="psd-fill" style="width:${pct}%;--dot-color:${escHtml(curColor)}"></span></div><span class="psd-count">${curIdx + 1} / ${events.length}</span>`;
+        if (dotsEl.classList) dotsEl.classList.remove('is-hidden');
+        return;
+      }
+      const btns = events
+        .map((ev, idx) => {
+          const rawSite = isEn ? ev.siteEn || this.trTerm(ev.siteZh) : ev.siteZh;
+          const site = escHtml(rawSite.replace(/\s*[（(][^）)]*[）)]\s*/g, '').trim() || rawSite);
+          const color = ev.campColor || ev.personColor || '#b53826';
+          const lbl = isEn ? `Step ${idx + 1}: ${site}` : `第 ${idx + 1} 站：${site}`;
+          return `<button type="button" class="psd-dot${idx === curIdx ? ' is-active' : ''}" data-step-idx="${idx}" style="--dot-color:${escHtml(color)}" title="${lbl}" aria-label="${lbl}"></button>`;
+        })
+        .join('');
+      dotsEl.innerHTML = `${btns}<span class="psd-count">${curIdx + 1} / ${events.length}</span>`;
+      if (dotsEl.classList) dotsEl.classList.remove('is-hidden');
+      if (typeof dotsEl.querySelectorAll === 'function') {
+        dotsEl.querySelectorAll('.psd-dot').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetIdx = Number(btn.dataset.stepIdx);
+            if (!Number.isNaN(targetIdx)) this.selectPersonEvent(targetIdx, true);
+          });
+        });
+      }
+    }
+
     _hidePersonFooter() {
+      const dotsEl = this._id('person-step-dots');
+      if (dotsEl) {
+        if (dotsEl.classList) dotsEl.classList.add('is-hidden');
+        dotsEl.innerHTML = '';
+      }
       const footEl = this._id('genealogy-foot');
       if (!footEl) return;
       footEl.classList.add('is-hidden');
@@ -2911,18 +3301,31 @@
         const bend = Math.max(9, Math.min(34, chord * 0.165)) + curveBiasOffset;
         const cx = (x1 + x2) * 0.5 - (dy / chord) * bend;
         const cy = (y1 + y2) * 0.5 + (dx / chord) * bend;
-        const t = 0.53;
+        const t = 0.57;
         const mt = 1 - t;
         const mx = mt * mt * x1 + 2 * mt * t * cx + t * t * x2;
         const my = mt * mt * y1 + 2 * mt * t * cy + t * t * y2;
         const tx = 2 * mt * (cx - x1) + 2 * t * (x2 - cx);
         const ty = 2 * mt * (cy - y1) + 2 * t * (y2 - cy);
+        let pathLen = 0;
+        let pxPrev = x1;
+        let pyPrev = y1;
+        for (let k = 1; k <= 8; k++) {
+          const u = k / 8;
+          const mu = 1 - u;
+          const px = mu * mu * x1 + 2 * mu * u * cx + u * u * x2;
+          const py = mu * mu * y1 + 2 * mu * u * cy + u * u * y2;
+          pathLen += Math.hypot(px - pxPrev, py - pyPrev);
+          pxPrev = px;
+          pyPrev = py;
+        }
         return {
           d: `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
           mx,
           my,
           angleDeg: (Math.atan2(ty, tx) * 180) / Math.PI,
           chord,
+          pathLen,
         };
       }
 
@@ -2931,6 +3334,7 @@
       let mx = (first[0] + last[0]) * 0.5;
       let my = (first[1] + last[1]) * 0.5;
       let angleDeg = (Math.atan2(last[1] - first[1], last[0] - first[0]) * 180) / Math.PI;
+      let pathLen = 0;
       for (let i = 0; i < pts.length - 1; i++) {
         const p0 = pts[Math.max(0, i - 1)];
         const p1 = pts[i];
@@ -2941,6 +3345,17 @@
         const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
         const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
         d += `C${cp1x.toFixed(1)} ${cp1y.toFixed(1)},${cp2x.toFixed(1)} ${cp2y.toFixed(1)},${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+        let pxPrev = p1[0];
+        let pyPrev = p1[1];
+        for (let k = 1; k <= 4; k++) {
+          const u = k / 4;
+          const mu = 1 - u;
+          const px = mu * mu * mu * p1[0] + 3 * mu * mu * u * cp1x + 3 * mu * u * u * cp2x + u * u * u * p2[0];
+          const py = mu * mu * mu * p1[1] + 3 * mu * mu * u * cp1y + 3 * mu * u * u * cp2y + u * u * u * p2[1];
+          pathLen += Math.hypot(px - pxPrev, py - pyPrev);
+          pxPrev = px;
+          pyPrev = py;
+        }
         if (i === midSeg) {
           mx = 0.125 * p1[0] + 0.375 * cp1x + 0.375 * cp2x + 0.125 * p2[0];
           my = 0.125 * p1[1] + 0.375 * cp1y + 0.375 * cp2y + 0.125 * p2[1];
@@ -2949,11 +3364,12 @@
           angleDeg = (Math.atan2(ty, tx) * 180) / Math.PI;
         }
       }
-      return { d, mx, my, angleDeg, chord };
+      return { d, mx, my, angleDeg, chord, pathLen };
     }
 
-    _renderCartographicTrajectory(segments, curIdx, accentColor = '#bd2d22', dimmed = false) {
+    _renderCartographicTrajectory(segments, curIdx, accentColor = '#bd2d22', dimmed = false, opts = null) {
       if (!this.grpJourney || !Array.isArray(segments) || !segments.length) return;
+      const isRetreat = Boolean(opts && opts.retreat);
       const applyDim = (el) => {
         if (dimmed && el && el.style) el.style.opacity = '0.32';
         return el;
@@ -3034,17 +3450,45 @@
         }
       }
       if (focusSeg) {
-        this._svgNode(
+        const haloEl = this._svgNode(
           'path',
-          { d: focusSeg.d, class: 'journey-track-halo is-focus' },
+          {
+            d: focusSeg.d,
+            class: isRetreat ? 'journey-track-halo is-focus is-retreat' : 'journey-track-halo is-focus',
+          },
           this.grpJourney
         );
-        this._svgNode(
+        const focusEl = this._svgNode(
           'path',
-          { d: focusSeg.d, class: 'journey-track-focus', stroke: accentColor },
+          {
+            d: focusSeg.d,
+            class: isRetreat ? 'journey-track-focus is-retreat' : 'journey-track-focus',
+            stroke: accentColor,
+          },
           this.grpJourney
         );
-        appendChevron(focusSeg, 'is-focus');
+        if (!isRetreat) {
+          const svgRect =
+            this._cameraViewportRect ||
+            (this.svg && typeof this.svg.getBoundingClientRect === 'function'
+              ? this.svg.getBoundingClientRect()
+              : null);
+          const rw = (svgRect && svgRect.width) || (typeof window !== 'undefined' && window.innerWidth) || 1000;
+          const rh = (svgRect && svgRect.height) || rw * 0.7;
+          const curW = (this.camera && this.camera.w) || 1000;
+          const curH = (this.camera && this.camera.h) || 700;
+          const screenScale = Math.min(rw / curW, rh / curH);
+          const estW = Math.min(curW, Math.max(320, (focusSeg.chord || 120) / 0.42));
+          const drawScale = Math.max(screenScale, rw / estW, 1);
+          const baseLen = focusSeg.pathLen || focusSeg.chord || 120;
+          const drawLenPx = Math.max(120, Math.ceil(baseLen * drawScale * 1.35));
+          for (const el of [haloEl, focusEl]) {
+            if (el && el.style && typeof el.style.setProperty === 'function') {
+              el.style.setProperty('--draw-len', String(drawLenPx));
+            }
+          }
+        }
+        appendChevron(focusSeg, isRetreat ? 'is-focus is-retreat' : 'is-focus');
       }
     }
   }
