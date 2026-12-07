@@ -408,10 +408,12 @@
       this.musicTrackIdx = 0;
       this.musicAudio = null;
       this.terrainMode = true;
+      // Upstream's headless boot test doubles <html> with a classList that lacks contains().
+      const rootClassList =
+        (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList) ||
+        null;
       this.lowPowerMode = Boolean(
-        typeof document !== 'undefined' &&
-          document.documentElement &&
-          document.documentElement.classList.contains('is-low-power')
+        rootClassList && typeof rootClassList.contains === 'function' && rootClassList.contains('is-low-power')
       );
       this.hydroData = window.HYDRO_DATA || { rivers: [], lakes: [] };
       this.activeTrace = null;
