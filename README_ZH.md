@@ -288,6 +288,7 @@ CI 正式发布使用 `mise run desktop:build-release`，从本次上游正式 R
 
 - `main` 仅镜像 `DeanChensj/jiangshan-map` 的 `main`，只允许快进推送；如果镜像已有分叉提交，停止，绝不强制覆盖。
 - 默认分支使用 `feat/offline-desktop`（也可另取桌面分支名）。先同步镜像 `main`，再将它合入桌面分支。桌面专属工作流保留，不让上游工作流替换桌面自动化；业务代码冲突则撤销本次合并，列出冲突文件，不推送桌面分支，**不打包**。
+- `index.html` 不算业务冲突，也不参与合并：每次同步都放弃 Git 的合并结果，直接取上游文档，再用合并后的文件重算全部 `?v=` 与 `data-v-*` 哈希，本 fork 的 `js/app.js` 与 `data-v-narrator` 两个值随之写入。不要在桌面分支手改 `index.html` 的结构，下次同步会按上游文档重建；桌面专属调整放在 `desktop/prepare.cjs`。
 - 只有同步、合并及网页快速校验全部成功，且上游存在尚未成功打包的**正式 Release**，才启动 Windows 构建。普通提交只同步代码；草稿、预发布和同一个 Release 的正文修改都不触发打包。
 - 构建检出本次成功合并的确切 commit，不使用旧桌面代码。Release 是触发条件，实际构建源码是已同步的桌面分支，不保证等同于上游 tag 的纯净源码。
 - 同步上游 Release 的 tag、标题与更新说明，在本 fork 的 **Releases → Assets** 发布 EXE 和 ZIP，不复制上游附件，不再存为 Actions artifact。说明中附实际桌面构建 commit 与安装提示；已有同名 tag 不移动，因此自动生成的 Source code 不一定包含桌面改动。

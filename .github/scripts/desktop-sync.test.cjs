@@ -88,9 +88,12 @@ function success(result) {
   assert.equal(result.status, 0, result.stderr || result.error || result.stdout);
 }
 
+function hashModule(cwd) {
+  return require(path.join(cwd, 'scripts/sync_version.js'));
+}
+
 function verifyHashes(cwd) {
-  const modulePath = path.join(cwd, 'scripts/sync_version.js');
-  require(modulePath).verifyIndexHtmlAssetHashes(cwd);
+  hashModule(cwd).verifyIndexHtmlAssetHashes(cwd);
 }
 
 test('merges upstream and fork business changes and emits only the resulting SHAs', (t) => {
@@ -156,24 +159,100 @@ test('removes upstream-added workflows when the fork has no workflow directory',
   f.clean();
 });
 
-test('the real sync-version driver resolves hash-only index conflicts and final hashes match merged assets', (t) => {
+// Upstream turned a static bundle into a lazy one, as it did for js/atlas_api.js on 2026-12-02:
+// index.html loses the <script> tag and scripts/sync_version.js stops expecting it, so the
+// pre-merge hash script can no longer parse upstream's document.
+function lazyLoadSearch(f) {
+  const controllerList = /const SYNC_CONTROLLER_SCRIPTS = \[\n[^]*?\];/;
+  const searchEntry = "  'js/atlas_search.js',\n";
+  const lazyList = 'const LAZY_ATTR_ASSETS = [\n';
+  const script = fs.readFileSync(path.join(f.upstream, 'scripts/sync_version.js'), 'utf8');
+  const controllerScriptList = script.match(controllerList)?.[0];
+  assert.ok(controllerScriptList?.includes(searchEntry) && script.includes(lazyList), 'fixture follows the hash script');
+  f.write(f.upstream, 'scripts/sync_version.js', script
+    .replace(controllerList, controllerScriptList.replace(searchEntry, ''))
+    .replace(lazyList, `${lazyList}  { attr: 'data-v-search', datasetKey: 'vSearch', relPath: 'js/atlas_search.js' },\n`));
+  const tag = /  <script defer src="js\/atlas_search\.js\?v=[0-9a-f]{8}"><\/script>\n/;
+  const index = fs.readFileSync(path.join(f.upstream, 'index.html'), 'utf8');
+  assert.match(index, tag, 'fixture index.html still loads js/atlas_search.js statically');
+  f.write(f.upstream, 'index.html', index.replace(tag, ''));
+}
+
+// What the sync owes for index.html: upstream's document, every hash taken from the merged files.
+function upstreamDocumentWithMergedHashes(f) {
+  const hashScript = hashModule(f.fork);
+  const upstreamDocument = fs.readFileSync(path.join(f.upstream, 'index.html'), 'utf8');
+  return hashScript.applyHashesToIndexHtml(upstreamDocument, hashScript.computeAssetHashes(f.fork));
+}
+
+test('both sides changing the same index.html line resolves as upstream\'s document with merged hashes', (t) => {
   const f = fixture(t);
-  // Both branches alter the same app tag's lazy hashes, but separate assets.
+  // Both branches alter the same app tag line, but for different bundles.
   f.write(f.upstream, 'js/atlas_quiz.js', '/* upstream quiz update */\n');
   f.hash(f.upstream);
-  const upstreamIndex = fs.readFileSync(path.join(f.upstream, 'index.html'), 'utf8');
-  f.commit(f.upstream, 'upstream lazy asset hashes');
+  const upstreamSha = f.commit(f.upstream, 'upstream lazy asset hashes');
   f.write(f.fork, 'js/atlas_narrator.js', '/* fork narrator update */\n');
   f.hash(f.fork);
-  const forkIndex = fs.readFileSync(path.join(f.fork, 'index.html'), 'utf8');
-  f.commit(f.fork, 'fork lazy asset hashes');
-  assert.notEqual(upstreamIndex, forkIndex);
-  // Ensure synchronization itself configures the existing driver.
-  f.git(f.fork, ['config', '--unset', 'merge.sync-version.driver']);
+  const forkSha = f.commit(f.fork, 'fork lazy asset hashes');
   success(f.run());
+  assert.deepEqual(f.git(f.fork, ['rev-list', '--parents', '-n', '1', 'HEAD']).split(' ').slice(1), [forkSha, upstreamSha]);
   assert.equal(fs.readFileSync(path.join(f.fork, 'js/atlas_quiz.js'), 'utf8'), '/* upstream quiz update */\n');
   assert.equal(fs.readFileSync(path.join(f.fork, 'js/atlas_narrator.js'), 'utf8'), '/* fork narrator update */\n');
+  assert.equal(fs.readFileSync(path.join(f.fork, 'index.html'), 'utf8'), upstreamDocumentWithMergedHashes(f));
   verifyHashes(f.fork);
+  f.clean();
+});
+
+test('an upstream index.html shape change that the pre-merge hash script cannot parse no longer stops the sync', (t) => {
+  const f = fixture(t);
+  lazyLoadSearch(f);
+  f.hash(f.upstream);
+  const upstreamSha = f.commit(f.upstream, 'upstream lazy-loads search');
+  f.write(f.fork, 'js/atlas_narrator.js', '/* fork narrator update */\n');
+  f.hash(f.fork);
+  const forkSha = f.commit(f.fork, 'fork narrator update');
+  // A half-registered driver (name without command line) makes git abort the merge; the sync registers it itself.
+  f.git(f.fork, ['config', '--unset', 'merge.sync-version.driver']);
+  success(f.run());
+  assert.deepEqual(f.git(f.fork, ['rev-list', '--parents', '-n', '1', 'HEAD']).split(' ').slice(1), [forkSha, upstreamSha]);
+  assert.equal(fs.readFileSync(path.join(f.fork, 'index.html'), 'utf8'), upstreamDocumentWithMergedHashes(f));
+  assert.equal(fs.readFileSync(path.join(f.fork, 'js/atlas_narrator.js'), 'utf8'), '/* fork narrator update */\n');
+  verifyHashes(f.fork);
+  f.clean();
+});
+
+test('an index.html conflict does not hide a conflict in another business file', (t) => {
+  const f = fixture(t);
+  lazyLoadSearch(f);
+  f.hash(f.upstream);
+  f.write(f.upstream, 'shared.txt', 'upstream business edit\n');
+  f.commit(f.upstream, 'upstream shape change and business conflict');
+  f.write(f.fork, 'js/atlas_narrator.js', '/* fork narrator update */\n');
+  f.hash(f.fork);
+  f.write(f.fork, 'shared.txt', 'fork business edit\n');
+  const before = f.commit(f.fork, 'fork conflict');
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /shared\.txt/);
+  assert.doesNotMatch(result.stderr, /index\.html/);
+  assert.equal(f.git(f.fork, ['rev-parse', 'HEAD']), before);
+  assert.equal(fs.readFileSync(path.join(f.fork, 'shared.txt'), 'utf8'), 'fork business edit\n');
+  assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
+  f.clean();
+});
+
+test('upstream removing index.html stops the sync before anything is committed', (t) => {
+  const f = fixture(t);
+  fs.unlinkSync(path.join(f.upstream, 'index.html'));
+  f.commit(f.upstream, 'upstream removes the entry document');
+  f.write(f.fork, 'desktop.txt', 'fork feature\n');
+  const before = f.commit(f.fork, 'fork feature');
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no longer has index\.html/);
+  assert.equal(f.git(f.fork, ['rev-parse', 'HEAD']), before);
+  assert.equal(fs.existsSync(path.join(f.fork, 'index.html')), true);
+  assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
   f.clean();
 });
 
