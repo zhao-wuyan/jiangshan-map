@@ -24,7 +24,13 @@ const {
   computeTopicAssetHashes,
   isStandalonePersonMonograph,
 } = require('./topics/config');
-const { loadAtlasRuntime, loadSourcesBundle, loadTopicsData } = require('./topics/runtime');
+const {
+  dedupeConsecutive,
+  escHtml,
+  loadAtlasRuntime,
+  loadSourcesBundle,
+  loadTopicsData,
+} = require('./topics/runtime');
 const { generateAllOutputs } = require('./build_seo_topics');
 
 function auditAllTopics(outputs = generateAllOutputs()) {
@@ -145,7 +151,7 @@ function auditAllTopics(outputs = generateAllOutputs()) {
     featuredTopics.length +
     standalonePersons.length +
     (placesCatalog || []).length +
-    3;
+    5;
   if (htmlFiles.length !== expectedPageTotal) {
     fail('topics/', `Unexpected HTML file count: ${htmlFiles.length} (expected ${expectedPageTotal})`);
   }
@@ -175,7 +181,14 @@ function auditAllTopics(outputs = generateAllOutputs()) {
     if (!html.includes(expectedHantAttr)) fail(f, `Missing or stale data-v-hant hash (${expectedHantAttr})`);
     if (!html.includes(`rel="canonical" href="${BASE_URL}/topics/${f}"`)) fail(f, 'Missing or mismatched canonical link');
     if (!html.includes('application/ld+json')) fail(f, 'Missing JSON-LD structured data');
-    if (f !== 'index.html' && f !== 'persons.html' && f !== 'places.html' && !html.includes('../?embed=1&')) {
+    if (
+      f !== 'index.html' &&
+      f !== 'persons.html' &&
+      f !== 'places.html' &&
+      f !== 'about.html' &&
+      f !== 'about-en.html' &&
+      !html.includes('../?embed=1&')
+    ) {
       fail(f, 'Missing ?embed=1 preview iframe');
     }
 
@@ -448,6 +461,15 @@ function auditAllTopics(outputs = generateAllOutputs()) {
           fail(f, `Missing standalone person link person-${p.key}.html in persons.html`);
         }
       }
+      const rows = parseTableRows((html.match(/<table id="tbl-persons"[\s\S]*?<\/table>/) || [''])[0]);
+      for (const p of standalonePersons.filter((profile) => profile.isRelic)) {
+        const row = rows.find(([label]) => label && label.includes(`href="person-${p.key}.html"`));
+        const sites = dedupeConsecutive(ctrl._collectPersonEvents(p).map((ev) => ev.siteZh).filter(Boolean));
+        const routeZh = `${sites.slice(0, 5).join(' → ')}${sites.length > 5 ? ' …' : ''}`;
+        if (!row || row[1] !== escHtml(routeZh)) {
+          fail(f, `Directory route for relic "${p.key}" must match its own route stops`);
+        }
+      }
       for (const p of nonStoryPersons) {
         const hasLink =
           html.includes(`person-${p.key}.html`) ||
@@ -460,10 +482,28 @@ function auditAllTopics(outputs = generateAllOutputs()) {
       }
     }
 
+    if (f.startsWith('journey-') && f.endsWith('.html')) {
+      const jk = f.slice('journey-'.length, -'.html'.length);
+      const prof = personByKey.get(jk);
+      if (!prof || !prof.descZh) {
+        fail(f, `Missing PERSON_DETAILS.descZh for curated journey "${jk}"`);
+      } else if (!html.includes('class="person-bio-card"') || !html.includes('人物小传') || !html.includes(prof.descZh)) {
+        fail(f, `Journey page must render reusable .person-bio-card with ${jk} biography`);
+      }
+    }
+
     if (standalonePersonBySlug.has(f)) {
       const prof = standalonePersonBySlug.get(f);
       if (!html.includes(`../?embed=1&amp;person=${prof.key}`) && !html.includes(`../?embed=1&person=${prof.key}`)) {
         fail(f, `Missing embedded map iframe for ?person=${prof.key}`);
+      }
+      if (prof.descZh) {
+        const expectedBadge = prof.isRelic ? '国器本纪' : '人物小传';
+        if (!html.includes('class="person-bio-card"') || !html.includes(expectedBadge) || !html.includes(prof.descZh)) {
+          fail(f, `Person monograph with descZh must render .person-bio-card (${expectedBadge})`);
+        }
+      } else if (html.includes('class="person-bio-card"')) {
+        fail(f, 'Person monograph without descZh must not render empty .person-bio-card');
       }
       const stopCardsCount = (html.match(/<div class="stop-card">/g) || []).length;
       const expectedEvCount = getPersonEventCount(prof.key);

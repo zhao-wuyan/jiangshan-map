@@ -285,23 +285,29 @@ async function runTraceGenealogySuite(ctx) {
       mockLoreEl.innerHTML.includes('洞庭湖口 · 江湖锁钥'),
     `Expected #genealogy-lore at Yueyang to render curated city lore banner, got ${mockLoreEl.innerHTML}`
   );
+  assert(
+    !mockSubEl.innerHTML.includes('°E') && !mockSubEl.innerHTML.includes('°N'),
+    `Expected named city #genealogy-sub to omit raw coordinates, got ${mockSubEl.innerHTML}`
+  );
   const tangRowHtml = mockTimelineItems[9].innerHTML;
   const rocRowHtml = mockTimelineItems[16].innerHTML;
   const prcRowHtml = mockTimelineItems[17].innerHTML;
   assert(
-    tangRowHtml.includes('邻近古城：岳州（即此地）') &&
+    tangRowHtml.includes('古城：岳州') &&
+      !tangRowHtml.includes('（即此地）') &&
       tangRowHtml.includes('开元四年张说谪守岳州，始建岳阳楼'),
-    `Expected Tang row at Yueyang to surface per-dynasty settlement remark 开元四年张说谪守岳州，始建岳阳楼, got ${tangRowHtml}`
+    `Expected Tang row at Yueyang to surface 古城：岳州 and settlement remark 开元四年张说谪守岳州，始建岳阳楼, got ${tangRowHtml}`
   );
   assert(
-    rocRowHtml.includes('中华民国') && rocRowHtml.includes('邻近古城：岳阳（即此地）'),
-    `Expected ROC row at Yueyang to resolve 邻近古城：岳阳（即此地）, got ${rocRowHtml}`
+    rocRowHtml.includes('中华民国') && rocRowHtml.includes('古城：岳阳'),
+    `Expected ROC row at Yueyang to resolve 古城：岳阳, got ${rocRowHtml}`
   );
   assert(
     prcRowHtml.includes('中华人民共和国') &&
       prcRowHtml.includes('湖南省 · 岳阳') &&
-      prcRowHtml.includes('现代城市：岳阳（即此地）'),
-    `Expected PRC row at Yueyang to display 湖南省 · 岳阳 and 现代城市：岳阳（即此地）, got ${prcRowHtml}`
+      prcRowHtml.includes('现代城市：岳阳') &&
+      !prcRowHtml.includes('（即此地）'),
+    `Expected PRC row at Yueyang to display 湖南省 · 岳阳 and 现代城市：岳阳, got ${prcRowHtml}`
   );
   ctrl.openGenealogyAt(112.24, 30.33, null, { fromYearSync: true });
   assert.strictEqual(mockTimelineItems.length, 18, 'Expected 18 rows at Jingzhou (江陵)');
@@ -319,10 +325,10 @@ async function runTraceGenealogySuite(ctx) {
     `Expected Qing row at Jingzhou not to show misleading 100 km neighbor 宜昌府, got ${jzQingHtml}`
   );
   assert(
-    jzRocHtml.includes('邻近古城：荆州（即此地）') &&
+    jzRocHtml.includes('古城：荆州') &&
       jzPrcHtml.includes('湖北省 · 荆州') &&
-      jzPrcHtml.includes('现代城市：荆州（即此地）'),
-    `Expected ROC and PRC rows at Jingzhou to resolve 荆州（即此地）, got ROC=${jzRocHtml} PRC=${jzPrcHtml}`
+      jzPrcHtml.includes('现代城市：荆州'),
+    `Expected ROC and PRC rows at Jingzhou to resolve 荆州, got ROC=${jzRocHtml} PRC=${jzPrcHtml}`
   );
   ctrl.openGenealogyAt(113.38, 31.69, null, { fromYearSync: true });
   assert(
@@ -337,13 +343,22 @@ async function runTraceGenealogySuite(ctx) {
       mockLoreEl.innerHTML.includes('雄关形胜'),
     `Expected #genealogy-lore at Hangu Pass to render Strategic Pass banner, got ${mockLoreEl.innerHTML}`
   );
+  // Unnamed open-sea point still includes raw coordinates in #genealogy-sub
+  mockSubEl.innerHTML = '';
+  mockSubEl.textContent = '';
+  ctrl.openGenealogyAt(126.5, 29.5, null, { fromYearSync: true });
+  const unnamedSubText = mockSubEl.innerHTML || mockSubEl.textContent || '';
+  assert(
+    unnamedSubText.includes('126.50°E') && unnamedSubText.includes('29.50°N'),
+    `Expected unnamed open-sea point to retain raw coordinates in #genealogy-sub, got ${unnamedSubText}`
+  );
   // A site with one entry per name (江宁 → 天京 → 江宁, 承天府 → 台湾府) shows the entry on the map that year.
   const prevYearGen = ctrl.year;
   const prevDynastyIdxGen = ctrl.dynastyIdx;
   for (const [yr, lng, lat, shown, hidden] of [
-    [1860, 118.801, 32.061, '邻近古城：天京（即此地）', '邻近古城：江宁'],
+    [1860, 118.801, 32.061, '古城：天京', '古城：江宁'],
     [1870, 118.801, 32.061, '1864 年湘军攻克天京复置', '1853 年太平军攻占改称天京'],
-    [1670, 120.211, 23.001, '邻近古城：承天府（即此地）', '台湾府（即此地）'],
+    [1670, 120.211, 23.001, '古城：承天府', '古城：台湾府'],
   ]) {
     ctrl.year = yr;
     ctrl.dynastyIdx = ctrl._findDynastyIndex(yr);
@@ -356,6 +371,87 @@ async function runTraceGenealogySuite(ctx) {
   }
   ctrl.year = prevYearGen;
   ctrl.dynastyIdx = prevDynastyIdxGen;
+  // 23a-2b. Verify multi-polity / non-eponymous polity attribution includes sampled year without cluttering unified eras
+  {
+    const savedYear = ctrl.year;
+    const savedDynIdx = ctrl.dynastyIdx;
+    const savedLoc = ctrl.locale;
+
+    ctrl.locale = 'zh';
+    ctrl.year = 2026;
+    ctrl.dynastyIdx = 17;
+    ctrl.openGenealogyAt(112.451, 34.621, '洛阳', { fromYearSync: true });
+    const lyWudai950 = mockTimelineItems[10].innerHTML;
+    const lyTang = mockTimelineItems[9].innerHTML;
+    const lyXihan = mockTimelineItems[2].innerHTML;
+    const lyNansong = mockTimelineItems[12].innerHTML;
+    assert(
+      lyWudai950.includes('属 后汉（950年）') &&
+        lyWudai950.includes('后唐都城') &&
+        lyWudai950.includes('兴教门之变'),
+      `Expected Luoyang Five Dynasties row at 2026 CE to show 属 后汉（950年） with capital badge and Xingjiao Gate event, got ${lyWudai950}`
+    );
+    assert(
+      lyTang.includes('属 唐') && !lyTang.includes('属 唐（741年）'),
+      `Expected unified Tang row at Luoyang to stay clean as 属 唐, got ${lyTang}`
+    );
+    assert(
+      lyXihan.includes('属 汉') && !lyXihan.includes('属 汉（前100年）'),
+      `Expected unified Western Han row at Luoyang to stay clean as 属 汉, got ${lyXihan}`
+    );
+    assert(
+      lyNansong.includes('属 金（1200年）'),
+      `Expected Southern Song row at Luoyang to show 属 金（1200年）, got ${lyNansong}`
+    );
+
+    ctrl.year = 926;
+    ctrl.dynastyIdx = 10;
+    ctrl.openGenealogyAt(112.451, 34.621, '洛阳', { fromYearSync: true });
+    const lyWudai926 = mockTimelineItems[10].innerHTML;
+    assert(
+      lyWudai926.includes('属 后唐（926年）'),
+      `Expected Luoyang Five Dynasties row at 926 CE to dynamically switch to 属 后唐（926年）, got ${lyWudai926}`
+    );
+
+    ctrl.locale = 'en';
+    ctrl.year = 950;
+    ctrl.dynastyIdx = 10;
+    ctrl.openGenealogyAt(112.451, 34.621, 'Luoyang', { fromYearSync: true });
+    const lyWudai950En = mockTimelineItems[10].innerHTML;
+    assert(
+      lyWudai950En.includes('Realm: Later Han (950 CE)'),
+      `Expected English Luoyang Five Dynasties row at 950 CE to show Realm: Later Han (950 CE), got ${lyWudai950En}`
+    );
+    ctrl.year = 926;
+    ctrl.openGenealogyAt(112.451, 34.621, 'Luoyang', { fromYearSync: true });
+    const lyWudai926En = mockTimelineItems[10].innerHTML;
+    assert(
+      lyWudai926En.includes('Realm: Later Tang (926 CE)'),
+      `Expected English Luoyang Five Dynasties row at 926 CE to show Realm: Later Tang (926 CE), got ${lyWudai926En}`
+    );
+
+    // Trailing parenthesis merge check: Changsha in 950 CE belongs to 楚（马楚）
+    ctrl.locale = 'zh';
+    ctrl.year = 950;
+    ctrl.dynastyIdx = 10;
+    ctrl.openGenealogyAt(112.941, 28.231, '长沙', { fromYearSync: true });
+    const csWudai950 = mockTimelineItems[10].innerHTML;
+    assert(
+      csWudai950.includes('楚（马楚 · 950年）') && !csWudai950.includes('）（'),
+      `Expected Changsha Five Dynasties row at 950 CE to merge trailing parenthesis cleanly, got ${csWudai950}`
+    );
+    ctrl.locale = 'en';
+    ctrl.openGenealogyAt(112.941, 28.231, 'Changsha', { fromYearSync: true });
+    const csWudai950En = mockTimelineItems[10].innerHTML;
+    assert(
+      csWudai950En.includes('Chu (Ma Chu, 950 CE)') && !csWudai950En.includes(') ('),
+      `Expected English Changsha Five Dynasties row at 950 CE to merge trailing parenthesis cleanly, got ${csWudai950En}`
+    );
+
+    ctrl.year = savedYear;
+    ctrl.dynastyIdx = savedDynIdx;
+    ctrl.locale = savedLoc;
+  }
   const prevLocaleGen = ctrl.locale;
   ctrl.locale = 'en';
   const genSampleSettlements = FAST_MODE
@@ -423,6 +519,32 @@ async function runTraceGenealogySuite(ctx) {
     rocDyn && rocDyn.settlements.length >= 180 && prcDyn && prcDyn.settlements.length >= 185,
     `Expected ROC (>=180) and PRC (>=185) to include deduplicated modern cities, got ROC=${rocDyn && rocDyn.settlements.length}, PRC=${prcDyn && prcDyn.settlements.length}`
   );
+  // 23b-roc. Guard against post-1949 anachronisms, missing Taiwan retrocession appear=1945, and lost historical ROC names
+  {
+    const cc = rocDyn.settlements.find((s) => s.ancient === '长春');
+    assert(
+      cc && Array.isArray(cc.eraNames) && cc.eraNames.some((en) => en.from === 1932 && en.until === 1945 && en.zh === '新京'),
+      `ROC must include 长春 with eraNames mapping 1932–1945 to 新京, got ${JSON.stringify(cc)}`
+    );
+    for (const [anc, mod] of [
+      ['归绥', '呼和浩特'],
+      ['安东', '丹东'],
+      ['康定', '甘孜'],
+    ]) {
+      const hit = rocDyn.settlements.find((s) => s.ancient === anc && s.modern === mod);
+      assert(hit, `ROC must use historical name ${anc} (modern=${mod})`);
+    }
+    for (const twCity of ['台北', '台南', '高雄', '台中', '新竹', '基隆', '嘉义', '花莲', '台东']) {
+      const hit = rocDyn.settlements.find((s) => s.ancient === twCity);
+      assert(hit && hit.appear === 1945, `ROC Taiwan city ${twCity} must set appear=1945, got ${JSON.stringify(hit)}`);
+    }
+    for (const prcOnly of ['三沙', '大庆', '攀枝花', '克拉玛依', '鄂尔多斯', '张家界', '东营', '西双版纳']) {
+      assert(
+        !rocDyn.settlements.some((s) => s.ancient === prcOnly),
+        `ROC must not contain post-1949 city name "${prcOnly}"`
+      );
+    }
+  }
   for (const modCity of ['淮安', '温州', '嘉兴', '金华', '衢州', '丽水', '亳州', '阜阳', '连云港', '南通', '盐城', '无锡', '宜宾', '乐山', '泸州', '达州', '抚州', '宜春', '莆田', '随州', '邵阳', '郴州', '韶关', '肇庆', '梧州', '崇左', '三亚', '平凉', '庆阳', '保山', '山南', '阿里', '潍坊', '黄山', '南充', '西昌', '马鞍山', '运城', '绵阳', '酒泉', '抚顺', '牡丹江', '济宁', '怀化', '北海', '锡林郭勒', '忻州', '吴忠', '通化', '湛江', '茂名', '红河', '张家口', '葫芦岛', '日喀则', '江门', '赤峰', '定西', '海东', '淮南', '驻马店', '南平', '宝鸡', '周口', '烟台', '龙岩', '三明']) {
     assert(
       prcDyn.settlements.some((s) => s.modern === modCity && s.ancient === modCity) &&
@@ -1308,14 +1430,16 @@ async function runTraceGenealogySuite(ctx) {
     assert(fs.existsSync(path.join(ROOT, zhAsset)), `Missing preview asset file ${zhAsset}`);
   }
 
-  // 23p. Verify Republic of China Warlord Era (1916–1928) multi-faction snapshots (s_roc_a0, s_roc_w1..w4, s_roc_a)
+  // 23p. Verify Republic of China Warlord Era (1916–1928) & post-WWII snapshots (s_roc_a0, s_roc_w1..w4, s_roc_c, s_roc_d)
   for (const [rk, expectedTitles] of [
-    ['s_roc_a0', ['中华民国', '外蒙古（自治/苏控）']],
-    ['s_roc_w1', ['北洋政府 · 皖系（段祺瑞）', '直系（冯国璋 · 曹锟）', '奉系（张作霖）', '护法军政府 · 西南各系', '晋系（阎锡山）', '西北诸马', '新疆（杨增新）']],
-    ['s_roc_w2', ['北洋政府 · 直系（曹锟 · 吴佩孚）', '奉系（张作霖）', '皖系（卢永祥）', '广州政府（孙中山）', '西南川滇黔桂各系', '晋系（阎锡山）', '西北诸马', '新疆（杨增新）']],
-    ['s_roc_w3', ['北洋政府 · 奉系（张作霖）', '五省联军（孙传芳）', '直系（吴佩孚）', '西北国民军（冯玉祥）', '广州国民政府', '川滇黔军阀（刘湘 · 唐继尧）', '晋系（阎锡山）', '新疆（杨增新）']],
-    ['s_roc_w3b', ['北洋政府 · 奉系（张作霖）', '国民政府', '五省联军（孙传芳）', '直系（吴佩孚）', '西北国民军（冯玉祥）', '川滇黔军阀（刘湘 · 唐继尧）', '晋系（阎锡山）', '新疆（杨增新）']],
+    ['s_roc_a0', ['中华民国', '外蒙古（自治）']],
+    ['s_roc_w1', ['北洋政府 · 皖系（段祺瑞）', '直系（冯国璋 · 曹锟）', '奉系（张作霖）', '护法军政府 · 西南各系', '晋系（阎锡山）', '西北诸马', '新疆（杨增新）', '西藏地方', '外蒙古（自治）']],
+    ['s_roc_w2', ['北洋政府 · 直系（曹锟 · 吴佩孚）', '奉系（张作霖）', '皖系（卢永祥）', '广州政府（孙中山）', '西南川滇黔桂各系', '晋系（阎锡山）', '西北诸马', '新疆（杨增新）', '西藏地方', '外蒙古（自治）']],
+    ['s_roc_w3', ['北洋政府 · 奉系（张作霖）', '五省联军（孙传芳）', '直系（吴佩孚）', '西北国民军（冯玉祥）', '广州国民政府', '川滇黔军阀（刘湘 · 唐继尧）', '晋系（阎锡山）', '新疆（杨增新）', '西藏地方', '外蒙古（自治/苏控）']],
+    ['s_roc_w3b', ['北洋政府 · 奉系（张作霖）', '国民政府', '五省联军（孙传芳）', '直系（吴佩孚）', '西北国民军（冯玉祥）', '川滇黔军阀（刘湘 · 唐继尧）', '晋系（阎锡山）', '新疆（杨增新）', '西藏地方', '外蒙古（自治/苏控）']],
     ['s_roc_w4', ['国民政府', '安国军政府 · 奉系（张作霖）', '新疆（杨增新）']],
+    ['s_roc_c', ['中华民国', '日本', '朝鲜半岛']],
+    ['s_roc_d', ['中华民国', '日本', '朝鲜半岛']],
   ]) {
     const rs = snapshots[rk];
     assert(rs, `Missing ROC warlord snapshot ${rk}`);
@@ -1323,6 +1447,10 @@ async function runTraceGenealogySuite(ctx) {
     for (const et of expectedTitles) {
       assert(titles.has(et), `${rk} must include warlord polity "${et}"`);
     }
+  }
+  for (const preSovietKey of ['s_roc_a0', 's_roc_w1', 's_roc_w2']) {
+    const titles = new Set((snapshots[preSovietKey].polities || []).map((p) => p.title));
+    assert(!titles.has('外蒙古（自治/苏控）'), `${preSovietKey} (pre-1924) must not label Outer Mongolia as 苏控`);
   }
 
   // 23q. Mobile viewport UX & geometry guards (iPhone 13 Pro 390x664 portrait Person Chronicle + Cartographic Hairlines + Custom Route)
@@ -1443,6 +1571,223 @@ async function runTraceGenealogySuite(ctx) {
       !/展阅行迹|View Route/.test(appCode),
       'Legacy 展阅行迹 / View Route buttons must not exist in js/app.js'
     );
+  }
+
+  // 23q2. Sandtable P0 UX: animated draw-in, solid advance vs dashed retreat, labelPos + arrow avoidance, mobile slim dots (no Prev button)
+  {
+    assert(
+      styleCss.includes('@keyframes journeyDrawIn') &&
+        styleCss.includes('stroke-dasharray: none;') &&
+        styleCss.includes('.journey-track-focus.is-retreat {') &&
+        styleCss.includes('.journey-dir-mark.is-retreat .journey-chevron {') &&
+        styleCss.includes('prefers-reduced-motion: reduce') &&
+        styleCss.includes('#genealogy-card.is-person-step:not(.is-sheet-expanded)') &&
+        styleCss.includes('.person-step-dots'),
+      'style.css must define draw-in animation settling to stroke-dasharray: none, dashed retreat styling, reduced-motion guard, and mobile step-dot slimming'
+    );
+    const prevSvgNode = ctrl._svgNode;
+    const prevGrpJourney = ctrl.grpJourney;
+    const prevTypo = ctrl._rescaleSvgTypography;
+    const prevId = ctrl._id;
+    const prevSvg = ctrl.svg;
+    const prevRect = ctrl._cameraViewportRect;
+    const recordedSvg = [];
+    const makeMockEl = () => ({
+      attrs: {},
+      classList: {
+        _set: new Set(),
+        add(c) { this._set.add(c); },
+        remove(c) { this._set.delete(c); },
+        toggle(c, f) { if (f === undefined ? !this._set.has(c) : f) this._set.add(c); else this._set.delete(c); },
+        contains(c) { return this._set.has(c); },
+      },
+      style: {
+        setProperty(k, v) { this[k] = v; },
+      },
+      dataset: {},
+      innerHTML: '',
+      children: [],
+      textContent: '',
+      appendChild(ch) { this.children.push(ch); },
+      querySelector(sel) {
+        const cls = sel.startsWith('.') ? sel.slice(1) : sel;
+        for (const c of this.children) {
+          if (c.attrs && String(c.attrs.class || '').split(/\s+/).includes(cls)) return c;
+          const hit = c.querySelector(sel);
+          if (hit) return hit;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const cls = sel.startsWith('.') ? sel.slice(1) : sel;
+        const out = [];
+        for (const c of this.children) {
+          if (c.attrs && String(c.attrs.class || '').split(/\s+/).includes(cls)) out.push(c);
+          out.push(...c.querySelectorAll(sel));
+        }
+        return out;
+      },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      getAttribute(k) { return this.attrs[k]; },
+      addEventListener() {},
+    });
+    const mockFoot = makeMockEl();
+    try {
+      ctrl.grpJourney = makeMockEl();
+      ctrl._rescaleSvgTypography = () => {};
+      ctrl._svgNode = (tag, attrs = {}, parent = null) => {
+        const node = makeMockEl();
+        node.tag = tag;
+        node.attrs = { ...attrs };
+        for (const [k, v] of Object.entries(attrs)) {
+          if (k === 'class') {
+            String(v).split(/\s+/).filter(Boolean).forEach((c) => node.classList.add(c));
+          } else if (k.startsWith('data-')) {
+            const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            node.dataset[camel] = String(v);
+          }
+        }
+        if (parent && typeof parent.appendChild === 'function') parent.appendChild(node);
+        recordedSvg.push(node);
+        return node;
+      };
+      ctrl._id = (id) => (id === 'genealogy-foot' ? mockFoot : prevId ? prevId.call(ctrl, id) : null);
+
+      assert(ctrl.openPersonChronicle('chibi', 5), 'Must open chibi Stop 5 (Huarong)');
+      const retreatPaths = recordedSvg.filter(
+        (n) => n.tag === 'path' && String(n.attrs.class || '').includes('journey-track-focus') && String(n.attrs.class || '').includes('is-retreat')
+      );
+      const advancePaths = recordedSvg.filter(
+        (n) => n.tag === 'path' && String(n.attrs.class || '').includes('journey-track-focus') && !String(n.attrs.class || '').includes('is-retreat')
+      );
+      const retreatMarks = recordedSvg.filter(
+        (n) => n.tag === 'g' && String(n.attrs.class || '').includes('journey-dir-mark') && String(n.attrs.class || '').includes('is-retreat')
+      );
+      assert(
+        retreatPaths.length === 1 && !retreatPaths[0].attrs.pathLength,
+        'Chibi Stop 5 Cao Cao retreat vector must render as .journey-track-focus.is-retreat without normalized pathLength'
+      );
+      assert(
+        advancePaths.length === 1 &&
+          !advancePaths[0].attrs.pathLength &&
+          Number(advancePaths[0].style['--draw-len']) >= 120,
+        'Chibi Stop 5 Sun-Liu pursuit prong must render as solid .journey-track-focus with pixel --draw-len >= 120 and no pathLength'
+      );
+      assert(retreatMarks.length === 1, 'Chibi Stop 5 retreat vector must attach .is-retreat to its direction mark');
+
+      assert(
+        mockFoot.innerHTML.includes('id="act-person-play"') &&
+          mockFoot.innerHTML.includes('id="act-person-next"') &&
+          !mockFoot.innerHTML.includes('上一站') &&
+          !mockFoot.innerHTML.includes('Previous'),
+        'Person footer must keep only Autoplay and Next without adding a Previous button'
+      );
+
+      recordedSvg.length = 0;
+      ctrl.selectPersonEvent(7, false);
+      const changshaPin = recordedSvg.find(
+        (n) => n.tag === 'g' && n.attrs['data-stop-idx'] === '7' && String(n.attrs.class || '').includes('is-current')
+      );
+      assert(
+        changshaPin &&
+          changshaPin.dataset.labelPos === 'bottom' &&
+          changshaPin.dataset.inDx !== undefined &&
+          changshaPin.dataset.inDy !== undefined,
+        'Chibi Stop 7 (Changsha) pin must carry data-label-pos="bottom" and incoming vector delta attributes'
+      );
+      ctrl._rescaleSvgTypography = prevTypo;
+      ctrl.svg = { getBoundingClientRect: () => ({ width: 1440, height: 900 }) };
+      ctrl._cameraViewportRect = null;
+      ctrl._rescaleActivePersonPins(1440, 0.7);
+      const changshaLbl = changshaPin.querySelector('.jn-label');
+      assert.strictEqual(
+        changshaLbl && changshaLbl.dataset && changshaLbl.dataset.slotIdx,
+        '1',
+        'Chibi Stop 7 (Changsha) label must resolve to bottom slot (slotIdx="1") away from incoming arrow'
+      );
+
+      recordedSvg.length = 0;
+      ctrl._rescaleSvgTypography = () => {};
+      ctrl.selectPersonEvent(3, false);
+      const xiakouPin = recordedSvg.find(
+        (n) => n.tag === 'g' && n.attrs['data-stop-idx'] === '3' && String(n.attrs.class || '').includes('is-current')
+      );
+      assert(
+        xiakouPin && Number(xiakouPin.dataset.inDy) < 0,
+        'Chibi Stop 3 (Xiakou) converging vector sum must point north (inDy < 0) away from both incoming arrows'
+      );
+      ctrl._rescaleSvgTypography = prevTypo;
+      ctrl._rescaleActivePersonPins(1440, 0.7);
+      const xiakouLbl = xiakouPin.querySelector('.jn-label');
+      assert.strictEqual(
+        xiakouLbl && xiakouLbl.dataset && xiakouLbl.dataset.slotIdx,
+        '0',
+        'Chibi Stop 3 (Xiakou) label must resolve to top slot (slotIdx="0") clear of both prongs'
+      );
+
+      const mockDotsEl = makeMockEl();
+      ctrl._id = (id) => (id === 'person-step-dots' ? mockDotsEl : prevId ? prevId.call(ctrl, id) : null);
+      ctrl._renderPersonStepDots(new Array(18).fill({ siteZh: '许昌', campColor: '#2b5b84' }), 3, false);
+      assert(
+        mockDotsEl.innerHTML.includes('class="psd-track"') && mockDotsEl.innerHTML.includes('4 / 18'),
+        '>15-stop figures must render a slim .psd-track progress bar with step counter on mobile'
+      );
+
+      // 23q3. Xuan-paper camp separator (no ⚔) and multi-storyline retreat vectors
+      const atlasPersonSrc = fs.readFileSync(path.join(ROOT, 'js', 'atlas_person.js'), 'utf8');
+      assert(!atlasPersonSrc.includes('⚔'), 'atlas_person.js must not contain crossed-swords emoji ⚔');
+      const mockLoreEl = makeMockEl();
+      ctrl._id = (id) =>
+        id === 'genealogy-foot'
+          ? mockFoot
+          : id === 'genealogy-lore'
+            ? mockLoreEl
+            : prevId
+              ? prevId.call(ctrl, id)
+              : null;
+      ctrl._rescaleSvgTypography = () => {};
+      assert(ctrl.openPersonChronicle('chibi', 4), 'Must open chibi Stop 4 (Red Cliffs)');
+      assert(
+        !mockLoreEl.innerHTML.includes('⚔') && mockLoreEl.innerHTML.includes('<span class="story-camp-vs">对</span>'),
+        'Camp legend separator must render restrained "对" instead of ⚔ in Chinese'
+      );
+      recordedSvg.length = 0;
+      assert(ctrl.openPersonChronicle('jingkang', 5), 'Must open jingkang Stop 5 (Huangtiandang)');
+      const jingkangRetreatPaths = recordedSvg.filter(
+        (n) => n.tag === 'path' && String(n.attrs.class || '').includes('journey-track-focus') && String(n.attrs.class || '').includes('is-retreat')
+      );
+      const jingkangAdvancePaths = recordedSvg.filter(
+        (n) => n.tag === 'path' && String(n.attrs.class || '').includes('journey-track-focus') && !String(n.attrs.class || '').includes('is-retreat')
+      );
+      assert(
+        jingkangRetreatPaths.length === 1 && jingkangAdvancePaths.length === 1,
+        'Jingkang Stop 5 (Huangtiandang) must render 1 dashed Jin retreat prong and 1 solid Song advance arc'
+      );
+      recordedSvg.length = 0;
+      assert(ctrl.openPersonChronicle('anshi', 5), 'Must open anshi Stop 5 (Lingwu)');
+      assert(
+        recordedSvg.some(
+          (n) => n.tag === 'path' && String(n.attrs.class || '').includes('journey-track-focus') && String(n.attrs.class || '').includes('is-retreat')
+        ),
+        'Anshi Stop 5 (Lingwu) must render a dashed retreat vector'
+      );
+      recordedSvg.length = 0;
+      assert(ctrl.openPersonChronicle('chuhan', 2), 'Must open chuhan Stop 2 (Nanzheng)');
+      assert(
+        recordedSvg.some(
+          (n) => n.tag === 'path' && String(n.attrs.class || '').includes('journey-track-focus') && String(n.attrs.class || '').includes('is-retreat')
+        ),
+        'Chuhan Stop 2 (Nanzheng) must render a dashed retreat vector'
+      );
+      ctrl.closeGenealogyCard();
+    } finally {
+      ctrl._svgNode = prevSvgNode;
+      ctrl.grpJourney = prevGrpJourney;
+      ctrl._rescaleSvgTypography = prevTypo;
+      ctrl._id = prevId;
+      ctrl.svg = prevSvg;
+      ctrl._cameraViewportRect = prevRect;
+    }
   }
 
   // 23r. Person Chronicle Search (点人溯事) Dataset, Bilingual Parity, Dedup & Round-Trip Guard
@@ -1681,7 +2026,9 @@ async function runTraceGenealogySuite(ctx) {
       const el = {
         textContent: '',
         dataset: {},
-        style: {},
+        style: {
+        setProperty(k, v) { this[k] = v; },
+      },
         scrollTop: 0,
         scrollHeight: 0,
         clientHeight: 400,
@@ -1798,7 +2145,7 @@ async function runTraceGenealogySuite(ctx) {
       ['beisong', 1121, '方腊'],
       ['nansong', 1207, '开禧北伐'],
       ['nansong', 1247, '凉州会盟'],
-      ['yuan', 1368, '大都'],
+      ['ming', 1368, '大都'],
       ['ming', 1393, '蓝玉案'],
       ['ming', 1402, '靖难'],
       ['ming', 1626, '宁远大捷'],
@@ -1884,7 +2231,7 @@ async function runTraceGenealogySuite(ctx) {
     ctrl.locale = 'zh';
 
     const heroSpecs = [
-      ['huoqubing', [-123, -121, -121, -119, -117], 'Huo Qubing'],
+      ['huoqubing', [-123, -123, -121, -121, -121, -121, -119, -117], 'Huo Qubing'],
       ['simayi', [208, 228, 234, 238, 241, 249], 'Sima Yi'],
       ['yuefei', [1122, 1130, 1133, 1134, 1134, 1136, 1140, 1142], 'Yue'],
       ['xinqiji', [1161, 1162, 1180, 1188, 1196, 1205], 'Xin Qiji'],
@@ -2010,6 +2357,99 @@ async function runTraceGenealogySuite(ctx) {
         cl && cl.tagZh && cl.tagEn && cl.descZh && cl.descEn,
         `Expected complete bilingual CITY_LORE entry for ${loreCity}`
       );
+    }
+  }
+
+  // Mobile Place Genealogy suspend/restore when opening an event balloon from a genealogy card
+  {
+    const prevInnerWidth = sandbox.window.innerWidth;
+    const prevIdFn = ctrl._id;
+    const prevOpenGenealogy = ctrl._openGenealogy;
+    const tangD = dynasties.find((d) => d.key === 'tang');
+    const tangMs = tangD && tangD.milestones && tangD.milestones.find((m) => m.year === 755);
+    assert(tangD && tangMs, 'Expected tang:755 milestone for mobile genealogy restore test');
+
+    let cardHidden = false;
+    const mockGenCard = {
+      classList: {
+        add(c) {
+          if (c === 'is-hidden') cardHidden = true;
+        },
+        remove(c) {
+          if (c === 'is-hidden') cardHidden = false;
+        },
+        contains(c) {
+          return c === 'is-hidden' ? cardHidden : false;
+        },
+        toggle() {},
+      },
+    };
+    const mockGenBody = { scrollTop: 0 };
+    const restoredCalls = [];
+    try {
+      sandbox.window.innerWidth = 375;
+      ctrl._id = (id) => {
+        if (id === 'genealogy-card') return mockGenCard;
+        if (id === 'genealogy-body') return mockGenBody;
+        return prevIdFn.call(ctrl, id);
+      };
+      ctrl.jumpToYear(741);
+      const stubReturnPerson = { labelZh: '杜甫', labelEn: 'Du Fu', profile: { zh: '杜甫', en: 'Du Fu' }, eventIdx: 2 };
+      ctrl.activeTrace = [108.94, 34.27];
+      ctrl.activeTraceLabel = '长安';
+      ctrl.genealogyEventsOnly = true;
+      ctrl.activeReturnPerson = stubReturnPerson;
+      cardHidden = false;
+
+      ctrl._openGenealogy = (lng, lat, label, opts) => {
+        restoredCalls.push({ lng, lat, label, opts });
+        ctrl.activeTrace = [lng, lat];
+        ctrl.activeTraceLabel = label || '';
+        ctrl.genealogyEventsOnly = Boolean(opts && opts.eventsOnly);
+        ctrl.activeReturnPerson = (opts && opts.returnPerson) || null;
+        cardHidden = false;
+        if (opts && typeof opts.restoreScrollTop === 'number') {
+          mockGenBody.scrollTop = opts.restoreScrollTop;
+        }
+      };
+
+      const suspended = {
+        lng: 108.94,
+        lat: 34.27,
+        label: '长安',
+        returnPerson: stubReturnPerson,
+        eventsOnly: true,
+        scrollTop: 215,
+      };
+      ctrl.openMilestoneBalloon(tangD, tangMs, { suspendedGenealogy: suspended });
+      assert.strictEqual(ctrl.activeTrace, null, 'Mobile openMilestoneBalloon should close genealogy card');
+      assert.strictEqual(cardHidden, true, 'Mobile openMilestoneBalloon should hide genealogy card');
+      assert(
+        ctrl._suspendedGenealogy && ctrl._suspendedGenealogy.scrollTop === 215,
+        'Mobile openMilestoneBalloon should preserve suspendedGenealogy state'
+      );
+
+      ctrl.closeMilestoneBalloon({ userDismiss: true });
+      assert.strictEqual(restoredCalls.length, 1, 'User dismissing balloon must restore suspended genealogy card');
+      assert.strictEqual(restoredCalls[0].label, '长安');
+      assert.strictEqual(restoredCalls[0].opts.eventsOnly, true);
+      assert.strictEqual(restoredCalls[0].opts.restoreScrollTop, 215);
+      assert.strictEqual(restoredCalls[0].opts.returnPerson, stubReturnPerson);
+      assert.strictEqual(mockGenBody.scrollTop, 215);
+      assert.strictEqual(ctrl._suspendedGenealogy, null, '_suspendedGenealogy must clear after restore');
+
+      // Non-user close (e.g., timeline scrub or opening another view) must NOT resurrect the card
+      cardHidden = false;
+      ctrl.openMilestoneBalloon(tangD, tangMs, { suspendedGenealogy: suspended });
+      ctrl.closeMilestoneBalloon();
+      assert.strictEqual(restoredCalls.length, 1, 'Non-user closeMilestoneBalloon must not restore genealogy card');
+      assert.strictEqual(ctrl._suspendedGenealogy, null, 'Non-user closeMilestoneBalloon must clear suspended state');
+    } finally {
+      ctrl._id = prevIdFn;
+      ctrl._openGenealogy = prevOpenGenealogy;
+      sandbox.window.innerWidth = prevInnerWidth;
+      ctrl.closeMilestoneBalloon();
+      ctrl.closeGenealogyCard();
     }
   }
 

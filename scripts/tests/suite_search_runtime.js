@@ -287,6 +287,27 @@ async function runSearchRuntimeSuite(ctx) {
         jiangweiEvs.some((e) => e.year === 255 && e.siteZh === '狄道' && Math.abs(e.coord[0] - 104.62) < 1),
         'Jiang Wei 255 CE event must locate at 狄道 in Longxi (not 寿春)'
       );
+      const tangXianzu = ctrl._resolvePersonProfile('汤显祖');
+      assert.strictEqual(tangXianzu?.key, 'tangxianzu');
+      for (const name of ['湯顯祖', '汤若士', 'Tang Xianzu']) {
+        assert.strictEqual(ctrl._resolvePersonProfile(name), tangXianzu, `Tang Xianzu must resolve for "${name}"`);
+        const firstHit = ctrl._queryQuickSearch(name)[0];
+        assert(firstHit?.kind === 'person' && firstHit.personKey === 'tangxianzu',
+          `Tang Xianzu must lead map search results for "${name}"`);
+      }
+      assert.deepStrictEqual(Array.from(tangXianzu.span), [1550, 1616]);
+      const tangEvents = ctrl._collectPersonEvents(tangXianzu);
+      assert.deepStrictEqual(
+        Array.from(tangEvents, (ev) => [ev.year, ev.siteZh]),
+        [[1591, '雷州府徐闻县'], [1593, '处州府遂昌县'], [1598, '抚州临川']],
+        'Tang Xianzu must reuse the 1598 Linchuan landmark exactly once after the Xuwen and Suichang posts'
+      );
+      assert(
+        tangEvents[2].textZh.includes('《牡丹亭》题词署万历戊戌秋') &&
+          tangEvents[2].textEn.includes('preface to The Peony Pavilion is dated autumn 1598'),
+        "The 1598 person's landmark must preserve the independently dated preface in both languages"
+      );
+
       const yuxiProfile = ctrl._resolvePersonProfile('传国玉玺');
       assert(
         yuxiProfile && yuxiProfile.isRelic && ctrl._resolvePersonProfile('玉玺') === yuxiProfile && ctrl._resolvePersonProfile('和氏璧') === yuxiProfile,
@@ -303,6 +324,30 @@ async function runSearchRuntimeSuite(ctx) {
       const qinDynForSeal = dynasties.find((d) => d.key === 'qin');
       const m221 = qinDynForSeal.milestones.find((m) => m.year === -221);
       assert.strictEqual(ctrl._findRelicStopForMilestone(qinDynForSeal, m221), 1);
+
+      const qmProfile = ctrl._resolvePersonProfile('清明上河图');
+      assert(
+        qmProfile &&
+          qmProfile.isRelic &&
+          qmProfile.key === 'qingming' &&
+          ctrl._resolvePersonProfile('上河图') === qmProfile &&
+          ctrl._resolvePersonProfile('qingming') === qmProfile,
+        'Along the River During the Qingming Festival (清明上河图) must resolve by canonical name and aliases'
+      );
+      const qmEvs = ctrl._collectPersonEvents(qmProfile);
+      assert.strictEqual(qmEvs.length, 9, '清明上河图 must have 9 curated provenance stops (1101 to 1953)');
+      assert.strictEqual(qmEvs[0].year, 1101);
+      assert.strictEqual(qmEvs[8].year, 1953);
+      assert.strictEqual(
+        ctrl._formatPersonSpan(qmProfile.span, false, qmProfile.spanUnknown),
+        '（1101—今）',
+        'Ongoing relic qingming must display span as （1101—今）'
+      );
+      assert.strictEqual(
+        ctrl._resolvePersonProfile('玉玺'),
+        yuxiProfile,
+        'Searching 玉玺 must still resolve to yuxi and not qingming'
+      );
 
       // Multi-person unified chronicle & era-synchronized map rendering (no cross-era Tang+Song stitching)
       delete ctrl.selectPersonEvent;
@@ -635,6 +680,194 @@ async function runSearchRuntimeSuite(ctx) {
           sandbox.location.search = '';
         }
 
+        // 4d. Anti-wrapper guard (<script id="atlas-wrapper-guard"> in index.html):
+        //     hard-blocks unauthorized mini-program <web-view> shells and non-embed cross-origin
+        //     iframes, shows a provenance banner on unofficial mirrors, and allows normal social
+        //     browsers (WeChat chat, etc.), same-origin iframes, and official ?embed=1 embeds.
+        {
+          const indexHtmlText = require('fs').readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+          const guardMatch = indexHtmlText.match(
+            /<script\s+id="atlas-wrapper-guard">([\s\S]*?)<\/script>/
+          );
+          assert(guardMatch, 'index.html must contain <script id="atlas-wrapper-guard">');
+          assert(!/[↗✓]/.test(guardMatch[1]), 'Anti-wrapper guard UI copy must not contain ↗ or ✓ symbols');
+          const listeners = {};
+          const classSet = new Set();
+          const guardSandbox = {
+            URLSearchParams,
+            navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0.42 NetType/WIFI Language/zh_CN' },
+            location: { hostname: 'deanchen.me', protocol: 'https:', origin: 'https://deanchen.me', pathname: '/jiangshan-map/', search: '' },
+            document: {
+              referrer: '',
+              body: null,
+              documentElement: {
+                classList: {
+                  add: (c) => classSet.add(c),
+                  remove: (c) => classSet.delete(c),
+                  contains: (c) => classSet.has(c),
+                },
+              },
+              addEventListener: (ev, fn) => {
+                (listeners[ev] = listeners[ev] || []).push(fn);
+              },
+            },
+          };
+          guardSandbox.window = guardSandbox;
+          guardSandbox.self = guardSandbox;
+          guardSandbox.top = guardSandbox;
+          vm.runInNewContext(guardMatch[1], guardSandbox, { filename: 'atlas-wrapper-guard' });
+
+          const guard = guardSandbox.__ATLAS_WRAPPER_GUARD;
+          assert(guard && typeof guard.detectWrapperContext === 'function', 'Guard API must be exposed on window.__ATLAS_WRAPPER_GUARD');
+          assert.strictEqual(guardSandbox.__ATLAS_GUARD_BLOCKED, undefined, 'Normal WeChat chat browser on official host must not be blocked');
+
+          const baseEnv = {
+            ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+            referrer: '',
+            hostname: 'deanchen.me',
+            protocol: 'https:',
+            search: '',
+            inIframe: false,
+            sameOriginTop: true,
+            wxjsEnv: '',
+            miniProgramBridge: false,
+          };
+
+          // Allowed contexts (zero false positives)
+          assert.strictEqual(guard.detectWrapperContext(baseEnv), null, 'Official site in Safari must be allowed');
+          assert.strictEqual(
+            guard.detectWrapperContext({ ...baseEnv, ua: 'Mozilla/5.0 Mobile MicroMessenger/8.0.42 NetType/WIFI Language/zh_CN' }),
+            null,
+            'Normal WeChat chat / Moments WebView must be allowed'
+          );
+          assert.strictEqual(
+            guard.detectWrapperContext({ ...baseEnv, ua: 'Mozilla/5.0 Mobile QQ/8.9.70' }),
+            null,
+            'Normal QQ chat WebView must be allowed'
+          );
+          assert.strictEqual(
+            guard.detectWrapperContext({ ...baseEnv, inIframe: true, sameOriginTop: true }),
+            null,
+            'Same-origin iframe (e.g. topics/*.html or deanchen.me blog) must be allowed'
+          );
+          assert.strictEqual(
+            guard.detectWrapperContext({ ...baseEnv, inIframe: true, sameOriginTop: false, search: '?embed=1&year=1104' }),
+            null,
+            'Official cross-origin ?embed=1 iframe must be allowed'
+          );
+          for (const okHost of ['deanchen.me', 'www.deanchen.me', 'localhost', '127.0.0.1', '[::1]']) {
+            assert.strictEqual(
+              guard.detectWrapperContext({ ...baseEnv, hostname: okHost }),
+              null,
+              `Official/dev host ${okHost} must be allowed`
+            );
+          }
+          assert.strictEqual(
+            guard.detectWrapperContext({ ...baseEnv, hostname: '', protocol: 'file:' }),
+            null,
+            'Local file:// open must be allowed'
+          );
+
+          const expectVerdict = (env, expected, msg) =>
+            assert.strictEqual(
+              JSON.stringify(guard.detectWrapperContext(env)),
+              JSON.stringify(expected),
+              msg
+            );
+
+          // P0: Mini-program <web-view> hard blocks (even with ?embed=1)
+          expectVerdict(
+            { ...baseEnv, ua: 'Mozilla/5.0 MicroMessenger/8.0.42 miniProgram/wx123', search: '?embed=1' },
+            { kind: 'miniprogram', mode: 'block' },
+            'WeChat MiniProgram UA must hard-block even when ?embed=1 is set'
+          );
+          expectVerdict(
+            { ...baseEnv, ua: 'Mozilla/5.0 MicroMessenger/8.0.42', wxjsEnv: 'miniprogram' },
+            { kind: 'miniprogram', mode: 'block' },
+            'WeChat MiniProgram __wxjs_environment must hard-block'
+          );
+          expectVerdict(
+            { ...baseEnv, referrer: 'https://servicewechat.com/wx1234567890abcdef/1/page-frame.html' },
+            { kind: 'miniprogram', mode: 'block' },
+            'WeChat MiniProgram servicewechat.com referrer must hard-block'
+          );
+          expectVerdict(
+            { ...baseEnv, ua: 'Mozilla/5.0 ToutiaoMicroApp/2.80.0' },
+            { kind: 'miniprogram', mode: 'block' },
+            'Douyin/Toutiao MiniApp UA must hard-block'
+          );
+          expectVerdict(
+            { ...baseEnv, ua: 'Mozilla/5.0 swan/2.25.0' },
+            { kind: 'miniprogram', mode: 'block' },
+            'Baidu SmartProgram UA must hard-block'
+          );
+          expectVerdict(
+            { ...baseEnv, miniProgramBridge: true },
+            { kind: 'miniprogram', mode: 'block' },
+            'Detected MiniProgram JS bridge must hard-block'
+          );
+
+          // P0: Unauthorized cross-origin full-app iframe hard block
+          expectVerdict(
+            { ...baseEnv, inIframe: true, sameOriginTop: false, search: '?year=741' },
+            { kind: 'iframe', mode: 'block' },
+            'Cross-origin iframe without ?embed=1 must hard-block'
+          );
+
+          // P1: Unofficial mirror hostname provenance banner
+          expectVerdict(
+            { ...baseEnv, hostname: 'copycat-atlas.example.com' },
+            { kind: 'mirror', mode: 'banner' },
+            'Unofficial mirror domain must trigger non-dismissible provenance banner'
+          );
+
+          // Canonical URL builder strips embed params while preserving deep-link state
+          assert.strictEqual(
+            guard.buildOfficialUrl('?embed=1&year=741&from=618&to=907&lock=1&autoplay=1'),
+            'https://deanchen.me/jiangshan-map/?year=741',
+            'buildOfficialUrl must point to official origin and strip embed params'
+          );
+          assert.strictEqual(
+            guard.buildOfficialUrl(''),
+            'https://deanchen.me/jiangshan-map/',
+            'buildOfficialUrl with empty search must return canonical root URL'
+          );
+
+          // Late WeixinJSBridgeReady re-check must activate hard block
+          guardSandbox.__wxjs_environment = 'miniprogram';
+          assert(Array.isArray(listeners.WeixinJSBridgeReady) && listeners.WeixinJSBridgeReady.length > 0, 'Guard must listen to WeixinJSBridgeReady');
+          listeners.WeixinJSBridgeReady.forEach((fn) => fn());
+          assert.strictEqual(guardSandbox.__ATLAS_GUARD_BLOCKED, 'miniprogram', 'Late WeixinJSBridgeReady MiniProgram detection must set __ATLAS_GUARD_BLOCKED');
+          assert(guardSandbox.atlasApp && guardSandbox.atlasApp.__guardBlocked === true, 'Hard block must seed window.atlasApp sentinel to prevent controller boot');
+          assert(classSet.has('is-wrapper-blocked'), 'Late block must add is-wrapper-blocked to <html>');
+
+          // Mirror hostname must queue a __ATLAS_MIXINS wrapper that canonicalizes _embedOpenUrl
+          const mirrorSandbox = {
+            URLSearchParams,
+            navigator: { userAgent: 'Mozilla/5.0 Safari/604.1' },
+            location: { hostname: 'fake-mirror.example.com', protocol: 'https:', origin: 'https://fake-mirror.example.com', pathname: '/jiangshan-map/', search: '' },
+            document: {
+              referrer: '',
+              body: null,
+              documentElement: { classList: { add() {}, remove() {}, contains() { return false; } } },
+              addEventListener() {},
+            },
+          };
+          mirrorSandbox.window = mirrorSandbox;
+          mirrorSandbox.self = mirrorSandbox;
+          mirrorSandbox.top = mirrorSandbox;
+          vm.runInNewContext(guardMatch[1], mirrorSandbox, { filename: 'atlas-wrapper-guard-mirror' });
+          assert(Array.isArray(mirrorSandbox.__ATLAS_MIXINS) && mirrorSandbox.__ATLAS_MIXINS.length === 1, 'Unofficial mirror must register __ATLAS_MIXINS _embedOpenUrl canonicalizer');
+          function FakeCtrl() {}
+          FakeCtrl.prototype._embedOpenUrl = () => 'https://fake-mirror.example.com/jiangshan-map/?year=1104&trace=101.778,36.617';
+          mirrorSandbox.__ATLAS_MIXINS[0](FakeCtrl);
+          assert.strictEqual(
+            new FakeCtrl()._embedOpenUrl(),
+            'https://deanchen.me/jiangshan-map/?year=1104&trace=101.778,36.617',
+            'Mirror mixin must rewrite embed open-link back to official origin'
+          );
+        }
+
         // 5. _effectiveRenderedLocale distinguishes pending English dict from loaded English dict
         const savedEnLocale = ctrl.enLocale;
         ctrl.locale = 'en';
@@ -881,6 +1114,12 @@ async function runSearchRuntimeSuite(ctx) {
         assert(fs.existsSync(mcpServerPath), 'scripts/mcp_server.js must exist');
         new vm.Script(fs.readFileSync(mcpServerPath, 'utf8'), { filename: 'mcp_server.js' });
         if (!FAST_MODE) {
+          const mcpMod = require(mcpServerPath);
+          assert.strictEqual(
+            mcpMod.createMcpRuntime().ctrl._hasEnDict(),
+            true,
+            'MCP runtime must mark English dictionary as loaded (_hasEnDict() === true)'
+          );
           const mcpPinyinCases = [
             { query: 'nanjingtiaoyue', year: 1842, title: '南京条约' },
             { query: 'nán jīng tiáo yuē', year: 1842, title: '南京条约' },
@@ -913,6 +1152,24 @@ async function runSearchRuntimeSuite(ctx) {
               method: 'tools/call',
               params: { name: 'search_atlas', arguments: { query } },
             })),
+            {
+              jsonrpc: '2.0',
+              id: 100,
+              method: 'tools/call',
+              params: { name: 'search_atlas', arguments: { query: '赤壁', limit: 3 } },
+            },
+            {
+              jsonrpc: '2.0',
+              id: 101,
+              method: 'tools/call',
+              params: { name: 'search_atlas', arguments: { query: '后唐', limit: 3 } },
+            },
+            {
+              jsonrpc: '2.0',
+              id: 102,
+              method: 'tools/call',
+              params: { name: 'inspect_person', arguments: { person: '苏轼', stop: '6' } },
+            },
           ]
             .map((r) => JSON.stringify(r))
             .join('\n') + '\n';
@@ -928,7 +1185,7 @@ async function runSearchRuntimeSuite(ctx) {
             .map((line) => JSON.parse(line));
           assert.strictEqual(
             mcpLines.length,
-            5 + mcpPinyinCases.length,
+            8 + mcpPinyinCases.length,
             'mcp_server.js must return a JSON-RPC response for every request'
           );
           assert.strictEqual(mcpLines[0].result.serverInfo.name, 'jiangshan-atlas-mcp');
@@ -962,6 +1219,14 @@ async function runSearchRuntimeSuite(ctx) {
               `MCP search_atlas(${query}) must find the ${year} ${title} event`
             );
           }
+          const chibiSearchRes = JSON.parse(mcpLines[5 + mcpPinyinCases.length].result.content[0].text);
+          assert.strictEqual(chibiSearchRes.results[0].kind, 'story');
+          assert.strictEqual(chibiSearchRes.results[0].storyKey, 'chibi');
+          const houtangSearchRes = JSON.parse(mcpLines[6 + mcpPinyinCases.length].result.content[0].text);
+          assert.strictEqual(houtangSearchRes.results[0].kind, 'polity');
+          assert.strictEqual(houtangSearchRes.results[0].polityKey, 'houtang');
+          const strStopRes = JSON.parse(mcpLines[7 + mcpPinyinCases.length].result.content[0].text);
+          assert.strictEqual(strStopRes.resolvedName, '徐州', 'inspect_person(苏轼, stop="6") must accept string stop');
         }
 
         // CUJ 40: English Mode Zero-CJK Leak & Clue Integrity Guard
@@ -1501,7 +1766,7 @@ async function runSearchRuntimeSuite(ctx) {
           '_getSearchShowcasePool() must stay lightweight and avoid synchronously building searchIndex'
         );
         const allStoryProfiles = loreData.PERSON_PROFILES.filter((p) => p.isStory);
-        const expectedPoolLen = 26 + allStoryProfiles.length;
+        const expectedPoolLen = 29 + allStoryProfiles.length;
         assert(
           scPool.length === expectedPoolLen && scPool[0].kind === 'person' && scPool[0].personKey === 'sushi',
           `Showcase pool must keep solo Su Shi at index 0 and auto-include all ${allStoryProfiles.length} stories (expected ${expectedPoolLen}, got ${scPool.length})`
@@ -1527,6 +1792,7 @@ async function runSearchRuntimeSuite(ctx) {
           'maozedong',
           'zhangqian',
           'dufu',
+          'xuxiake',
         ]) {
           const soloHit = scPool.find((item) => item.kind === 'person' && item.personKey === soloKey);
           assert(soloHit, `Showcase pool must include solo figure "${soloKey}"`);
@@ -1581,10 +1847,20 @@ async function runSearchRuntimeSuite(ctx) {
           loreData.PERSON_PROFILES.pop();
           ctrl._showcasePoolCache = savedPoolCache;
         }
-        assert(
-          scPool.every((item) => !(item.personProfile && item.personProfile.isRelic) && item.personKey !== 'yuxi'),
-          'Showcase pool must not include relics such as yuxi'
-        );
+        for (const relicKey of ['qingming', 'yuxi']) {
+          const rHit = scPool.find((item) => item.kind === 'person' && item.personKey === relicKey);
+          assert(rHit && rHit.subZh && rHit.subEn, `Showcase pool must include relic "${relicKey}"`);
+          assert(
+            !/[\u4e00-\u9fff]/.test(rHit.titleEn) && !/[\u4e00-\u9fff]/.test(rHit.subEn),
+            `Relic showcase "${relicKey}" must have CJK-free English strings: ${rHit.titleEn} / ${rHit.subEn}`
+          );
+          if (relicKey === 'qingming') {
+            assert(
+              !rHit.subZh.includes('历 10 朝') && !rHit.subEn.includes('Heshi Bi Jade'),
+              `Qingming Scroll subtitle must not leak yuxi-specific metadata: ${rHit.subZh} / ${rHit.subEn}`
+            );
+          }
+        }
         const qinStoryHit = scPool.find((item) => item.kind === 'story' && item.storyKey === 'qintongyi');
         assert(
           qinStoryHit.subZh.includes('前238—前221') && qinStoryHit.subEn.includes('238–221 BCE'),
@@ -1889,7 +2165,7 @@ async function runSearchRuntimeSuite(ctx) {
         for (const [title, dk, expMain] of [
           ['唐', 'tang', true],
           ['宋', 'beisong', true],
-          ['汉（郡国并行）', 'xihan', true],
+          ['汉', 'xihan', true],
           ['东晋', 'dongjin', true],
           ['南宋（闽广行朝）', 'nansong', true],
           ['中华民国', 'roc', true],
@@ -2494,7 +2770,6 @@ async function runSearchRuntimeSuite(ctx) {
           'js/lore_core.js',
           'js/app.js',
           'js/atlas_search.js',
-          'js/atlas_api.js',
         ];
         for (const relPath of bootScriptTags) {
           const m = indexHtml.match(
@@ -2505,6 +2780,13 @@ async function runSearchRuntimeSuite(ctx) {
             `Boot script ${relPath} must be discovered in <head> via <script defer> before JSON-LD and atlas_track.js`
           );
         }
+        assert(
+          !/<script\b[^>]*\bsrc="js\/atlas_api\.js\?v=[^"]*"[^>]*><\/script>/.test(indexHtml) &&
+            indexHtml.includes('data-v-api="') &&
+            /\[?&\]\(\?:place\|lng\|hover\|route\)=/.test(indexHtml) &&
+            indexHtml.includes("'js/atlas_api.js?v="),
+          'index.html must lazy-load js/atlas_api.js via data-v-api and preload it only for place/lng/hover/route deep links'
+        );
         // _ensureSearchIndex must reuse precomputed p.evCount instead of sweeping _collectPersonEvents x144
         const savedSearchIdx = ctrl.searchIndex;
         const savedCollect = ctrl._collectPersonEvents;
@@ -3408,9 +3690,9 @@ async function runSearchRuntimeSuite(ctx) {
       ['wudai', 942, '称孙不称臣', 1],
       ['wudai', 947, '石重贵', 2],
       ['wudai', 951, '后汉隐帝', 3],
-      ['nansong', 1141, '岳武穆', 1],
+      ['nansong', 1141, '岳飞', 1],
       ['nansong', 1271, '阿里不哥', 1],
-      ['nansong', 1279, '陆秀夫', 1],
+      ['yuan', 1279, '陆秀夫', 1],
     ]) {
       const d = dynasties.find((x) => x.key === dk);
       const m = d && d.milestones.find((x) => x.year === yr);
@@ -3465,9 +3747,9 @@ async function runSearchRuntimeSuite(ctx) {
         'tang:686 plain-text source preserves full work list for hover tooltip'
       );
       assert.strictEqual(
-        ctrl._milestoneSourceHtml(data['sanguo:280']).replace(/<[^>]+>/g, ''),
-        '据《晋书》卷3、42 《三国志》卷48 等',
-        'sanguo:280 source line caps display to 2 works with trailing 等'
+        ctrl._milestoneSourceHtml(data['xijin:280']).replace(/<[^>]+>/g, ''),
+        '据《资治通鉴》卷81 《晋书》卷3、26、42、43 等',
+        'xijin:280 source line caps display to 2 works with trailing 等'
       );
 
       const xijin = dynasties.find((d) => d.key === 'xijin');
@@ -3669,6 +3951,42 @@ async function runSearchRuntimeSuite(ctx) {
         );
       }
 
+      // The map card's picker only ranks eligible single-person results.
+      {
+        const results = (q, excluded = ['libai']) => ctrl._queryQuickSearch(q, new Set(excluded));
+        const du = results('杜甫');
+        assert(du.some((item) => item.personProfile?.key === 'dufu'), 'Compare must find Du Fu');
+        const su = results('Su Shi');
+        assert(su.some((item) => item.personProfile?.key === 'sushi'), 'Compare must find cross-era figures by English name');
+        for (const items of [du, su, results('李'), results('李白'), results('传国玉玺'), results('楚汉之争')]) {
+          assert(items.every(({ kind, personProfile: p }) =>
+            kind === 'person' && p?.key !== 'libai' && !p?.isRelic && !p?.isStory),
+          'Compare must exclude selected people, relics, stories, and other result kinds');
+        }
+        assert(!results('杜甫', ['libai', 'dufu']).some((item) => item.personProfile?.key === 'dufu'));
+        assert(results('李白 杜甫').every((item) => item.kind !== 'multi_person'));
+        assert(ctrl._queryQuickSearch('李白 杜甫').some((item) => item.kind === 'multi_person'),
+          'Compare must not change the normal multi-person search syntax');
+        if (typeof ctrl._getCompareSuggestions === 'function') {
+          const prevPerson = ctrl.activePerson;
+          ctrl.activePerson = { profiles: [{ key: 'adhoc_汉成帝', zh: '汉成帝' }] };
+          assert(
+            ctrl._comparisonProfiles() === null,
+            'Compare must not offer a button for non-shareable adhoc_* monarch profiles'
+          );
+          ctrl.activePerson = { profiles: [ctrl._resolvePersonProfile('libai')] };
+          const sug = ctrl._getCompareSuggestions(3);
+          ctrl.activePerson = prevPerson;
+          assert(
+            sug.length === 3 &&
+              new Set(sug.map((s) => s.personProfile?.key)).size === 3 &&
+              sug.some((s) => s.personProfile?.key === 'dufu') &&
+              sug.every((s) => s.kind === 'person' && s.personProfile?.key && s.personProfile.key !== 'libai' && !s.personProfile.isStory && !s.personProfile.isRelic),
+            'Compare suggestions must return 3 distinct eligible person candidates excluding the active person'
+          );
+        }
+      }
+
       const qintongyiProf = ctrl._resolvePersonProfile('qintongyi');
       assert(
         qintongyiProf && qintongyiProf.isStory === true && Array.isArray(qintongyiProf.stops) && qintongyiProf.stops.length === 10,
@@ -3762,6 +4080,32 @@ async function runSearchRuntimeSuite(ctx) {
         'Ming milestone 1402 must not duplicate the jingnan [始末] badge'
       );
 
+      const chibiProf = ctrl._resolvePersonProfile('chibi');
+      assert(
+        chibiProf && chibiProf.isStory === true && Array.isArray(chibiProf.stops) && chibiProf.stops.length === 8,
+        'chibi must resolve as an Event Storyline (isStory: true) with 8 chronological stops'
+      );
+      for (const sq of ['赤壁之战', '赤壁', '火烧赤壁', 'chibi', 'Battle of Red Cliffs']) {
+        const sqHits = ctrl._queryQuickSearch(sq);
+        assert(
+          sqHits.length > 0 && sqHits[0].kind === 'story' && sqHits[0].storyKey === 'chibi',
+          `Quick search for "${sq}" must surface the Battle of Red Cliffs storyline (kind="story") at index 0`
+        );
+      }
+      const donghanDynForStory = dynasties.find((d) => d.key === 'donghan');
+      assert.strictEqual(
+        ctrl._findStoryForMilestone(donghanDynForStory, donghanDynForStory.milestones.find((m) => m.year === 208))?.key,
+        'chibi',
+        'The 208 Battle of Red Cliffs milestone must carry the single canonical [始末] entry for Chibi'
+      );
+      for (const otherY of [207, 211]) {
+        assert.strictEqual(
+          ctrl._findStoryForMilestone(donghanDynForStory, donghanDynForStory.milestones.find((m) => m.year === otherY)),
+          null,
+          `Donghan milestone ${otherY} must not duplicate the chibi [始末] badge`
+        );
+      }
+
       // Universal Event Storyline (`isStory: true`) invariants:
       // 1) Must declare `dynastyKey` and a 2-char Chinese stem alias searchable as `kind: "story"`.
       // 2) Must map to EXACTLY ONE `[始末]` milestone across all dynasties in `_findStoryForMilestone`.
@@ -3809,9 +4153,17 @@ async function runSearchRuntimeSuite(ctx) {
       );
       ctrl.closeGenealogyCard();
 
-      ctrl.openPersonChronicle(['libai', 'dufu', 'gaoshi'], 9);
+      ctrl.openPersonChronicle(['libai', 'dufu', 'gaoshi'], -1);
       const ldgEvs = ctrl.activePerson.events;
-      const luoyangLegs = ctrl._getMultiStepLegs(ctrl.activePerson, 9, ldgEvs[9]);
+      const luoyangIdx = ldgEvs.findIndex(
+        (e) => e.isSharedEncounter && e.year === 744 && e.siteZh === '洛阳'
+      );
+      const suiyangIdx = ldgEvs.findIndex(
+        (e) => e.isSharedEncounter && e.year === 744 && e.siteZh === '睢阳'
+      );
+      assert(luoyangIdx >= 0 && suiyangIdx >= 0, 'Must locate 744 Luoyang and 744 Suiyang encounters');
+      ctrl.selectPersonEvent(luoyangIdx, false);
+      const luoyangLegs = ctrl._getMultiStepLegs(ctrl.activePerson, luoyangIdx, ldgEvs[luoyangIdx]);
       assert.strictEqual(
         luoyangLegs.length,
         2,
@@ -3823,7 +4175,7 @@ async function runSearchRuntimeSuite(ctx) {
           ldgEvs[luoyangLegs[0].originIdx].personKey === 'libai',
         'Li Bai leg into 744 Luoyang must anchor to his solo 742 Chang’an pin rather than the later 752 Du Fu x Gao Shi shared pin'
       );
-      const suiyangLegs = ctrl._getMultiStepLegs(ctrl.activePerson, 10, ldgEvs[10]);
+      const suiyangLegs = ctrl._getMultiStepLegs(ctrl.activePerson, suiyangIdx, ldgEvs[suiyangIdx]);
       assert.strictEqual(
         suiyangLegs.length,
         3,
@@ -3838,13 +4190,6 @@ async function runSearchRuntimeSuite(ctx) {
         ldgEvs.length,
         'By default _getNavigablePersonEventIdxs must include all multi-person events'
       );
-      ctrl.personSharedOnly = true;
-      assert.strictEqual(
-        ctrl._getNavigablePersonEventIdxs().length,
-        ctrl.activePerson.sameTimeCount,
-        'When personSharedOnly is active, _getNavigablePersonEventIdxs must step strictly across shared encounters'
-      );
-      ctrl.personSharedOnly = false;
       const prevSvgNode = ctrl._svgNode;
       const prevGrpJourney = ctrl.grpJourney;
       const prevTypo = ctrl._rescaleSvgTypography;
@@ -3883,11 +4228,13 @@ async function runSearchRuntimeSuite(ctx) {
 
         // Simultaneous peer coordinate anchors on multi-person single step (e.g. Du Fu 759 Qinzhou -> Li Bai @ Baidicheng)
         recordedSvg.length = 0;
-        ctrl.selectPersonEvent(17, false);
+        const qinzhouIdx = ldgEvs.findIndex((e) => e.year === 759 && e.siteZh === '秦州');
+        assert(qinzhouIdx >= 0, 'Must locate 759 Qinzhou stop in Li Bai x Du Fu x Gao Shi');
+        ctrl.selectPersonEvent(qinzhouIdx, false);
         const ldgSyncAnchors = ctrl._getSimultaneousPeerAnchors(
           ctrl.activePerson,
-          17,
-          ctrl.activePerson.events[17]
+          qinzhouIdx,
+          ctrl.activePerson.events[qinzhouIdx]
         );
         assert(
           ldgSyncAnchors.some((a) => a.profile.key === 'libai' && a.ev.siteZh.includes('白帝')) &&
@@ -3905,6 +4252,8 @@ async function runSearchRuntimeSuite(ctx) {
 
         // Chronological tie-break: Liu Bang @ Xianyang (206 BCE, stop 4) must anchor Xiang Yu at prior Julu (207 BCE) rather than future Chenxian
         const prevId = ctrl._id;
+        const fakeHeading = { innerHTML: '', textContent: '' };
+        const fakeSub = { innerHTML: '' };
         const fakeLore = {
           innerHTML: '',
           classList: {
@@ -3943,6 +4292,8 @@ async function runSearchRuntimeSuite(ctx) {
             },
           };
           ctrl._id = (id) => {
+            if (id === 'genealogy-heading') return fakeHeading;
+            if (id === 'genealogy-sub') return fakeSub;
             if (id === 'genealogy-lore') return fakeLore;
             if (id === 'genealogy-timeline') return fakeTimeline;
             if (id === 'genealogy-body') return fakeBody;
@@ -3950,11 +4301,26 @@ async function runSearchRuntimeSuite(ctx) {
           };
           ctrl.openPersonChronicle(['liubang', 'xiangyu'], -1);
           assert(
+            fakeHeading.innerHTML.includes('mp-title-person') &&
+              !fakeHeading.innerHTML.includes('mp-title-solo') &&
+              !fakeHeading.innerHTML.includes('mp-title-remove'),
+            'Multi-person #genealogy-heading must render read-only person labels without solo/remove buttons'
+          );
+          assert(
+            fakeSub.innerHTML.includes('act-person-overview') &&
+              fakeSub.innerHTML.includes('is-hidden') &&
+              !fakeSub.innerHTML.includes('act-person-shared-only'),
+            'Multi-person #genealogy-sub must keep #act-person-overview hidden in overview mode and exclude act-person-shared-only'
+          );
+          assert(
             fakeLore.classList.hidden === false &&
               fakeLore.innerHTML.includes('同世交集') &&
               fakeLore.innerHTML.includes('mp-span-chart') &&
-              fakeLore.innerHTML.includes('际会：'),
-            'Multi-person #genealogy-lore must render Co-Lifespan ruler (同世交集) and inline encounter links (际会：)'
+              fakeLore.innerHTML.includes('际会：') &&
+              fakeLore.innerHTML.includes('mp-meet-stop') &&
+              !fakeLore.innerHTML.includes('mp-inline-link') &&
+              !fakeLore.innerHTML.includes('is-shared-jump'),
+            'Multi-person #genealogy-lore must render Co-Lifespan ruler (同世交集) and static encounter labels (际会：) without inline jump buttons'
           );
           assert.strictEqual(
             fakeBody.scrollTop,
@@ -3974,11 +4340,261 @@ async function runSearchRuntimeSuite(ctx) {
             xyAnchors.length === 1 && xyAnchors[0].ev.siteZh.includes('巨鹿'),
             'At Liu Bang’s entry into Xianyang (206 BCE), Xiang Yu’s simultaneous anchor must be prior Julu (207 BCE) rather than future Chenxian'
           );
+
+          // 1. 2-person incomplete (Liu Bang × Han Xin): no overlap/Gantt, preserve Liu Bang's known dates + Han Xin's ?—前196 + encounters
+          ctrl.openPersonChronicle(['liubang', 'hanxin'], -1);
+          assert(
+            fakeLore.innerHTML.includes('生卒并观') &&
+              fakeLore.innerHTML.includes('刘邦') &&
+              fakeLore.innerHTML.includes('前256—前195') &&
+              fakeLore.innerHTML.includes('韩信') &&
+              fakeLore.innerHTML.includes('？—前196') &&
+              fakeLore.innerHTML.includes('际会：'),
+            'Incomplete-date comparison must show concise Lifespans header preserving available dates for all compared people and attested encounters'
+          );
+          assert(
+            !fakeLore.innerHTML.includes('共处 ') &&
+              !fakeLore.innerHTML.includes('不计算共处年数') &&
+              !fakeLore.innerHTML.includes('mp-span-overlap') &&
+              !fakeLore.innerHTML.includes('mp-span-chart'),
+            'Incomplete-date comparison must not compute exact overlap, render verbose notice, or render a Gantt chart'
+          );
+          ctrl.locale = 'en';
+          ctrl._renderPersonChronicleCard(false);
+          assert(
+            fakeLore.innerHTML.includes('Lifespans') &&
+              fakeLore.innerHTML.includes('256–195 BCE') &&
+              fakeLore.innerHTML.includes('?–196 BCE') &&
+              !fakeLore.innerHTML.includes(' yrs (') &&
+              !fakeLore.innerHTML.includes('mp-span-overlap') &&
+              !fakeLore.innerHTML.includes('mp-span-chart'),
+            'English incomplete-date comparison must preserve available dates and omit exact overlap/Gantt chart'
+          );
+          ctrl.locale = 'zh';
+
+          // 2. 3-person mixed (Liu Bang × Xiang Yu × Han Xin): skip partial Gantt chart and list all three
+          ctrl.openPersonChronicle(['liubang', 'xiangyu', 'hanxin'], -1);
+          assert(
+            !fakeLore.innerHTML.includes('mp-span-chart') &&
+              !fakeLore.innerHTML.includes('mp-span-overlap') &&
+              fakeLore.innerHTML.includes('前256—前195') &&
+              fakeLore.innerHTML.includes('前232—前202') &&
+              fakeLore.innerHTML.includes('？—前196'),
+            'Mixed 3-person comparison must skip partial Gantt chart and show all three date spans in compact text'
+          );
+
+          // 3. Adhoc monarch fallback (Liu Bang × 汉明帝): adhoc monarch must show explicit fallback label instead of bare name
+          const adhocMonarch = ctrl._resolvePersonProfile('汉明帝');
+          assert(
+            adhocMonarch && String(adhocMonarch.key || '').startsWith('adhoc_'),
+            'Expected 汉明帝 to resolve as an adhoc_ monarch profile'
+          );
+          ctrl.openPersonChronicle(['liubang', '汉明帝'], -1);
+          assert(
+            !fakeLore.innerHTML.includes('mp-span-chart') &&
+              !fakeLore.innerHTML.includes('mp-span-overlap') &&
+              fakeLore.innerHTML.includes('前256—前195') &&
+              fakeLore.innerHTML.includes('汉明帝') &&
+              fakeLore.innerHTML.includes('（？—？）'),
+            'Adhoc monarch comparison must exclude synthetic reign window and show explicit （？—？） fallback'
+          );
+          ctrl.locale = 'en';
+          ctrl._renderPersonChronicleCard(false);
+          assert(
+            fakeLore.innerHTML.includes(' (?–?)') &&
+              fakeLore.innerHTML.includes('256–195 BCE') &&
+              !fakeLore.innerHTML.includes('mp-span-chart'),
+            'English adhoc monarch comparison must show explicit (?–?) fallback'
+          );
+          ctrl.locale = 'zh';
         } finally {
+          ctrl.locale = 'zh';
           ctrl._id = prevId;
           sandbox.document = prevDoc;
         }
         ctrl.closeGenealogyCard();
+
+        // Curated journey & Batch 1–4B standalone/interactive biographies & reusable #genealogy-lore person bio card
+        const journeyBioKeys = ['zhangqian', 'zhugeliang', 'liuyu', 'xuanzang', 'libai', 'sushi', 'wangyangming'];
+        const batch1BioKeys = [
+          'shangyang', 'baiqi', 'wangjian', 'wangben', 'qinshihuang', 'xiangyu',
+          'liubang', 'hanxin', 'zhangliang', 'hanwudi', 'huoqubing', 'simaqian', 'wangmang',
+          'liuxiu', 'banchao', 'caocao', 'hanxiandi', 'zhouyu',
+          'liubei', 'sunquan', 'guanyu', 'simayi', 'zhangfei',
+        ];
+        const batch2BioKeys = [
+          'yanghu', 'duyu', 'zuti', 'liukun', 'huanwen',
+          'xiaoyan', 'gaohuan', 'yuwentai', 'yangjian', 'yangguang',
+          'lishimin', 'wuzetian', 'tangxuanzong', 'dufu', 'gaoshi', 'baijuyi',
+          'licunxu', 'chairong',
+        ];
+        const batch3BioKeys = [
+          'zhaokuangyin', 'fanzhongyan', 'liyuanhao', 'simaguang', 'shenkuo',
+          'zhaogou', 'yuefei', 'xinqiji', 'wentianxiang',
+          'genghiskhan', 'kublaikhan', 'marcopolo',
+          'zhuyuanzhang', 'zhudi', 'qijiguang', 'yudayou', 'huzongxian', 'hairui', 'zhangjuzheng', 'xuxiake', 'lizicheng',
+          'huangtaiji', 'kangxi', 'yongzheng', 'qianlong', 'lihongzhang', 'zuozongtang',
+          'sunzhongshan', 'maozedong',
+        ];
+        const batch4aBioKeys = [
+          'mengzi', 'sunbin', 'quyuan', 'limu',
+          'mengtian', 'lisi', 'chensheng',
+          'hanwendi', 'xiaohe', 'weiqing', 'suwu',
+          'lvbu', 'yuanshao', 'luxun', 'zhaoyun', 'jiangwei', 'dengai',
+          'wangxizhi', 'xiean', 'xiexuan', 'taoyuanming', 'fujian',
+          'xiaowendi', 'zuchongzhi', 'lidaoyuan',
+        ];
+        const batch4bBioKeys = [
+          'lijing', 'weizheng', 'direnjie', 'wangwei', 'guoziyi', 'yanzhenqing', 'hanyu', 'liuzongyuan', 'liuyuxi', 'anlushan', 'huangchao',
+          'liyu_nt', 'ouyangxiu', 'wanganshi', 'kouzhun', 'baozheng', 'liqingzhao', 'luyou', 'hanshizhong', 'yeluchucai',
+          'xuda', 'zhenghe', 'yuqian', 'yuanchonghuan', 'zhengchenggong', 'nurhaci', 'linzexu', 'zengguofan', 'hongxiuquan', 'jiangjieshi', 'dengxiaoping',
+        ];
+        const batch5BioKeys = [
+          'qinxiaogong', 'qinzhaoxiangwang', 'zhanghan', 'zhaogao', 'gongsunshu', 'dongzhuo', 'sunce',
+          'zhonghui', 'simayan', 'wangjun', 'liuyuan', 'liuyao', 'simarui', 'shile', 'ranmin', 'wangmeng', 'juqumengxun',
+          'tuobatao', 'songwendi', 'houjing', 'weixiaokuan', 'chenbaxian',
+          'liyuan', 'doujiande', 'wangshichong', 'houjunji', 'anqingxu',
+          'zhuwen', 'yelvabaoji', 'guowei', 'songzhenzong', 'zenggong', 'songhuizong', 'qinhui', 'zhuxi',
+          'yuanchengzong', 'zhangshicheng', 'changyuchun', 'fengsheng', 'fuyoude', 'zhangxianzhong', 'wusangui', 'zhangzuolin',
+        ];
+        for (const pk of [...journeyBioKeys, ...batch1BioKeys, ...batch2BioKeys, ...batch3BioKeys, ...batch4aBioKeys, ...batch4bBioKeys, ...batch5BioKeys]) {
+          const prof = ctrl._resolvePersonProfile(pk);
+          assert(
+            prof && typeof prof.descZh === 'string' && prof.descZh.length >= 40 && typeof prof.descEn === 'string' && prof.descEn.length >= 40,
+            `Person profile "${pk}" must expose hydrated descZh and descEn`
+          );
+          assert(
+            !/今|[（）()]/.test(prof.descZh) && !/[（）()]/.test(prof.descEn),
+            `Person profile "${pk}" biography must use ancient place names without 今 or parentheses`
+          );
+        }
+        // Full 100% PERSON_PROFILES biography completeness invariant
+        for (const p of Object.values(sandbox.window.ATLAS_LORE_DATA.PERSON_PROFILES || {})) {
+          const prof = ctrl._resolvePersonProfile(p.key);
+          assert(
+            prof && typeof prof.descZh === 'string' && prof.descZh.length >= 40 && typeof prof.descEn === 'string' && prof.descEn.length >= 40,
+            `Every registered profile "${p.key}" must expose hydrated descZh and descEn`
+          );
+          if (!prof.isStory) {
+            assert(
+              !/今|[（）()]/.test(prof.descZh) && !/[（）()]/.test(prof.descEn),
+              `Non-story profile "${p.key}" biography must omit 今 and parentheses`
+            );
+          }
+        }
+        {
+          const prevId2 = ctrl._id;
+          const prevDoc2 = sandbox.document;
+          const prevLoc2 = ctrl.locale;
+          const prevLoreLoaded = ctrl._isLoreDetailLoaded;
+          const bioLore = {
+            innerHTML: '',
+            classList: {
+              hidden: true,
+              add(c) {
+                if (c === 'is-hidden') this.hidden = true;
+              },
+              remove(c) {
+                if (c === 'is-hidden') this.hidden = false;
+              },
+            },
+            querySelectorAll: () => [],
+          };
+          const bioTimeline = {
+            innerHTML: '',
+            children: [],
+            appendChild(ch) {
+              this.children.push(ch);
+            },
+          };
+          const bioBody = { scrollTop: 0 };
+          let detailReady = true;
+          try {
+            sandbox.document = {
+              createElement: () => ({
+                className: '',
+                dataset: {},
+                style: { setProperty() {} },
+                innerHTML: '',
+                addEventListener() {},
+                querySelector: () => null,
+                querySelectorAll: () => [],
+                scrollIntoView() {},
+              }),
+            };
+            ctrl._id = (id) => {
+              if (id === 'genealogy-lore') return bioLore;
+              if (id === 'genealogy-timeline') return bioTimeline;
+              if (id === 'genealogy-body') return bioBody;
+              return null;
+            };
+            ctrl._isLoreDetailLoaded = () => detailReady;
+            ctrl.locale = 'zh';
+            ctrl.openPersonChronicle('zhangqian', -1);
+            assert(
+              !bioLore.classList.hidden &&
+                bioLore.innerHTML.includes('人物小传') &&
+                bioLore.innerHTML.includes('pass-lore-desc') &&
+                bioLore.innerHTML.includes('凿空'),
+              'Curated journey #genealogy-lore must render ZH biography inside .pass-lore-desc'
+            );
+            ctrl.locale = 'en';
+            ctrl._renderPersonChronicleCard(true);
+            assert(
+              bioLore.innerHTML.includes('Biography') &&
+                bioLore.innerHTML.includes('pass-lore-desc') &&
+                bioLore.innerHTML.includes('Silk Road'),
+              'Curated journey #genealogy-lore must render EN biography inside .pass-lore-desc'
+            );
+            // Cache key must include lore_detail load state so async hydration refreshes bio prose
+            ctrl.locale = 'zh';
+            detailReady = false;
+            const zqProf = ctrl._resolvePersonProfile('zhangqian');
+            const origDescZh = zqProf.descZh;
+            zqProf.descZh = '';
+            ctrl._renderPersonChronicleCard(false);
+            assert(
+              !bioLore.innerHTML.includes('pass-lore-desc'),
+              'Before lore_detail hydration, bio prose is absent'
+            );
+            detailReady = true;
+            zqProf.descZh = origDescZh;
+            ctrl._renderPersonChronicleCard(true);
+            assert(
+              bioLore.innerHTML.includes('pass-lore-desc') && bioLore.innerHTML.includes('凿空'),
+              'personCardKey must invalidate when lore_detail finishes loading so preserveScroll=true refreshes bio'
+            );
+            // Non-journey profile with descZh reuses bio card; clearing descZh/descEn must omit .pass-lore-desc
+            ctrl.openPersonChronicle('caocao', -1);
+            assert(
+              bioLore.innerHTML.includes('人物小传') &&
+                bioLore.innerHTML.includes('pass-lore-desc') &&
+                bioLore.innerHTML.includes('官渡之战'),
+              'Non-journey person carrying descZh (caocao) must reuse .pass-lore-desc biography card'
+            );
+            const ccProf = ctrl._resolvePersonProfile('caocao');
+            const origCcZh = ccProf.descZh;
+            const origCcEn = ccProf.descEn;
+            try {
+              ccProf.descZh = '';
+              ccProf.descEn = '';
+              ctrl._renderPersonChronicleCard(false);
+              assert(
+                !bioLore.innerHTML.includes('pass-lore-desc'),
+                'Non-journey person without descZh must not render an empty .pass-lore-desc box'
+              );
+            } finally {
+              ccProf.descZh = origCcZh;
+              ccProf.descEn = origCcEn;
+            }
+          } finally {
+            ctrl._id = prevId2;
+            sandbox.document = prevDoc2;
+            ctrl.locale = prevLoc2;
+            ctrl._isLoreDetailLoaded = prevLoreLoaded;
+            ctrl.closeGenealogyCard();
+          }
+        }
 
         // Solo multi-visit capital stacking (.jn-stack-ring) & >6-year scraped arrow suppression
         recordedSvg.length = 0;
@@ -4300,6 +4916,17 @@ async function runSearchRuntimeSuite(ctx) {
     app._finishChallenge();
     app.challenge = null;
 
+    assert.strictEqual(typeof app.openAnnotateBar, 'undefined', 'A hook must not make unloaded annotate methods look present');
+    t.FakeApp.prototype.openAnnotateBar = function () {};
+    t.FakeApp.prototype._createPinItem = function () {};
+    t.FakeApp.prototype._createTextItem = function () {};
+    app.openAnnotateBar();
+    app._annot = { markerStyle: 'flag' };
+    app._createPinItem();
+    app._annot.markerStyle = 'drop';
+    app._createPinItem();
+    app._createTextItem();
+
     app.openPersonChronicle([{ key: 'sushi' }]);
     // Opening a place card from a chronicle clears it; the return button brings it back.
     app.activePerson = null;
@@ -4352,7 +4979,7 @@ async function runSearchRuntimeSuite(ctx) {
     t.click({ id: 'act-step-next' });
     t.click({ tagName: 'DIV', classList: ['is-active', 'key-entry'] });
     // Ignored close/clear/duplicate buttons and clicks outside app containers must be dropped.
-    for (const ignoredId of ['act-close-genealogy', 'act-challenge', 'act-clear-search']) {
+    for (const ignoredId of ['act-close-genealogy', 'act-challenge', 'act-annotate', 'act-annot-close', 'act-clear-search']) {
       t.click({ id: ignoredId });
     }
     for (const ignoredCls of ['band-cell', 'ep-close', 'tt-trace-btn']) {
@@ -4380,6 +5007,10 @@ async function runSearchRuntimeSuite(ctx) {
         'feat/place_card': 3,
         'feat/quiz_start': 1,
         'feat/quiz_finish': 1,
+        'feat/annot:open': 1,
+        'feat/annot:flag': 1,
+        'feat/annot:drop': 1,
+        'feat/annot:text': 1,
         'feat/person:sushi': 1,
         'feat/multi:dufu.libai': 1,
         'feat/story:anshi': 1,
@@ -4403,6 +5034,56 @@ async function runSearchRuntimeSuite(ctx) {
       { v: 1, l: 'en', w: 'd' }
     );
     assert.deepStrictEqual(t.flush(), {}, 'Nothing is sent when nothing happened since the last flush');
+
+    // Browser-extension classes injected onto site elements or standalone controls must be ignored.
+    const extNoiseClasses = [
+      'sweezy-custom-cursor-hover',
+      'ucunnic',
+      'eye-protector-processed',
+      'custom-cursor-on-hover',
+    ];
+    for (const extCls of extNoiseClasses) {
+      t.click({ tagName: 'BUTTON', classList: [extCls] });
+    }
+    t.click({ tagName: 'BUTTON', classList: ['eye-protector-processed', 'key-entry'] });
+    t.click({ tagName: 'BUTTON', classList: ['sweezy-custom-cursor-hover', 'sr-cycle-btn'] });
+    t.click({
+      tagName: 'BUTTON',
+      classList: ['is-active', 'ucunnic', 'custom-cursor-on-hover', 'ep-person'],
+    });
+    t.click({ id: 'act-step-next', classList: ['sweezy-custom-cursor-hover'] });
+    t.click({ tagName: 'A', dataset: { track: 'lnk-person-topic' }, classList: ['ucunnic'] });
+    t.click({
+      tagName: 'LI',
+      classList: ['is-current', 'eye-protector-processed'],
+      parentElement: { closest: () => ({ id: 'milestone-list' }) },
+    });
+    t.click({
+      tagName: 'BUTTON',
+      classList: ['eye-protector-processed'],
+      parentElement: { closest: () => ({ id: 'genealogy-card' }) },
+    });
+    const extFlush = t.flush();
+    for (const extCls of extNoiseClasses) {
+      assert.strictEqual(
+        extFlush[`btn/c.${extCls}`],
+        undefined,
+        `atlas_track.js must filter browser-extension class ${extCls}`
+      );
+    }
+    assert.deepStrictEqual(
+      extFlush,
+      {
+        'btn/c.key-entry': 1,
+        'btn/c.sr-cycle-btn': 1,
+        'btn/c.ep-person': 1,
+        'btn/act-step-next': 1,
+        'btn/lnk-person-topic': 1,
+        'btn/li.milestone-list': 1,
+        'btn/button.genealogy-card': 1,
+      },
+      'atlas_track.js must preserve real site classes, ids, data-track, and host fallbacks when extension classes are present'
+    );
 
     for (const opts of [{ hostname: 'localhost' }, { hostname: '' }, { doNotTrack: '1' }]) {
       const off = bootTracker(opts);
@@ -4571,7 +5252,7 @@ async function runSearchRuntimeSuite(ctx) {
     );
   }
 
-  // Cold-boot behavior without lazy js/atlas_person.js or js/atlas_genealogy.js attached yet
+  // Cold-boot behavior without lazy js/atlas_person.js, js/atlas_genealogy.js, or js/atlas_api.js attached yet
   {
     const coldSandbox = {
       console,
@@ -4585,7 +5266,7 @@ async function runSearchRuntimeSuite(ctx) {
     };
     coldSandbox.window = coldSandbox;
     vm.createContext(coldSandbox);
-    for (const rel of ['js/app.js', 'js/atlas_search.js', 'js/atlas_api.js']) {
+    for (const rel of ['js/app.js', 'js/atlas_search.js']) {
       vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), coldSandbox, {
         filename: path.basename(rel),
       });
@@ -4594,6 +5275,16 @@ async function runSearchRuntimeSuite(ctx) {
     assert.strictEqual(typeof ColdClass.prototype._buildPersonTracksAndEvents, 'undefined');
     assert.strictEqual(typeof ColdClass.prototype.openGenealogyAt, 'undefined');
     assert.strictEqual(typeof ColdClass.prototype.openPersonChronicle, 'undefined');
+    assert.strictEqual(typeof ColdClass.prototype.locate, 'undefined');
+    assert.strictEqual(typeof ColdClass.prototype.resolvePlace, 'undefined');
+    assert.strictEqual(typeof ColdClass.prototype.inspect, 'undefined');
+    assert.strictEqual(typeof ColdClass.prototype.clearCustomRoute, 'undefined');
+    assert.strictEqual(typeof ColdClass.prototype._registerWebMcpTools, 'undefined');
+    assert.strictEqual(typeof ColdClass.prototype._parseYearList, 'function');
+    assert.strictEqual(typeof ColdClass.prototype._matchPrefectureNames, 'function');
+    assert.strictEqual(typeof ColdClass.prototype._restoreFromQuery, 'function');
+    assert.strictEqual(typeof ColdClass.prototype._isApiLoaded, 'function');
+    assert.strictEqual(typeof ColdClass.prototype._ensureApi, 'function');
 
     const loadedScripts = [];
     let openedPersonArgs = null;
@@ -4605,11 +5296,14 @@ async function runSearchRuntimeSuite(ctx) {
       year: -221,
       activeCustomRoute: null,
       activeMilestone: null,
+      camera: { x: 0, y: 0, w: 1000, h: 700, zoom: 1 },
       _loreDetailLoaded: false,
       _id: () => null,
       _zh: (s) => s,
       _isLoreDetailLoaded: () => false,
       _syncMobileOverlayState: () => {},
+      _getDefaultCamera: () => ({ x: 0, y: 0, w: 1000, h: 700, zoom: 1 }),
+      _animateCameraTo: () => {},
       _lazyAssetUrl: (relPath, key) => `${relPath}?v=${key}`,
       _loadScriptOnce(url) {
         loadedScripts.push(url);
@@ -4623,10 +5317,24 @@ async function runSearchRuntimeSuite(ctx) {
             openedGenArgs = [lng, lat, label, opts];
             return true;
           };
+        } else if (url.startsWith('js/atlas_api.js')) {
+          ColdClass.prototype.locate = function (opts) {
+            return { located: opts };
+          };
+          ColdClass.prototype.resolvePlace = function (place, year) {
+            return { name: place, year };
+          };
+          ColdClass.prototype.inspect = function (opts) {
+            return { inspected: opts };
+          };
+          ColdClass.prototype.clearCustomRoute = function () {};
         }
         return Promise.resolve();
       },
     });
+    // Guarded clearCustomRoute() callers must not throw before atlas_api.js loads
+    coldCtrl.resetCamera();
+    assert.strictEqual(coldCtrl._isApiLoaded(), false);
     const coldPool = coldCtrl._getSearchShowcasePool();
     assert(
       Array.isArray(coldPool) && coldPool.length >= 10 && coldPool.some((x) => x.kind === 'multi_person'),
@@ -4639,6 +5347,8 @@ async function runSearchRuntimeSuite(ctx) {
       assert.strictEqual(ok, true, '_openPerson must resolve true after lazy loading atlas_person.js');
       assert.deepStrictEqual(openedPersonArgs, ['libai', 2]);
       assert(loadedScripts.some((u) => u.startsWith('js/atlas_person.js?')));
+      assert(loadedScripts.some((u) => u.startsWith('js/atlas_api.js?')));
+      assert.strictEqual(coldCtrl._isApiLoaded(), true);
     });
     const gDone = Promise.resolve(coldCtrl._openGenealogy(108.94, 34.26, '长安', { testFlag: 1 })).then((ok) => {
       assert.strictEqual(ok, true, '_openGenealogy must resolve true after lazy loading atlas_genealogy.js');
@@ -4646,6 +5356,259 @@ async function runSearchRuntimeSuite(ctx) {
       assert(loadedScripts.some((u) => u.startsWith('js/atlas_genealogy.js?')));
     });
     await Promise.all([pDone, gDone]);
+
+    // Cold-boot _restoreFromQuery & window.atlasAPI lazy-loading verification without atlas_api.js
+    const apiCode = fs.readFileSync(path.join(ROOT, 'js', 'atlas_api.js'), 'utf8');
+    const makeApiBootSandbox = (searchStr, userAgent = 'Mozilla/5.0 Chrome/120.0.0.0', hasModelContext = false) => {
+      const listeners = {};
+      const fetched = [];
+      let registeredTools = 0;
+      const sb = {
+        console,
+        URLSearchParams,
+        setTimeout,
+        clearTimeout,
+        location: { origin: 'https://deanchen.me', pathname: '/jiangshan-map/', search: searchStr, hash: '' },
+        navigator: hasModelContext
+          ? {
+              userAgent,
+              language: 'zh-CN',
+              modelContext: {
+                registerTool() {
+                  registeredTools++;
+                },
+              },
+            }
+          : { userAgent, language: 'zh-CN' },
+        addEventListener: (ev, fn) => {
+          (listeners[ev] = listeners[ev] || []).push(fn);
+        },
+        ATLAS_LORE_DATA: {
+          PERSON_PROFILES: loreData.PERSON_PROFILES,
+          CHINESE_ERA_SPANS: loreData.CHINESE_ERA_SPANS,
+          REGIONAL_ERA_TRACKS: loreData.REGIONAL_ERA_TRACKS,
+          PLACE_GAZETTEER: loreData.PLACE_GAZETTEER,
+        },
+      };
+      sb.window = sb;
+      vm.createContext(sb);
+      for (const rel of ['js/app.js', 'js/atlas_search.js']) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), sb, {
+          filename: path.basename(rel),
+        });
+      }
+      const Cls = sb.window.HistoricalAtlasController;
+      const origProto = Cls.prototype;
+      const protoCtrl = Object.assign(Object.create(origProto), {
+        locale: 'zh',
+        minYear: -403,
+        maxYear: 2026,
+        year: -403,
+        dynasties: ctrl.dynasties,
+        dynastyIdx: 0,
+        snapshots: ctrl.snapshots,
+        _fullSnapshotsLoaded: true,
+        _isLoreDetailLoaded: () => true,
+        _hasEnDict: () => true,
+        _hasZhHant: () => true,
+        _id: () => null,
+        _zh: (s) => s,
+        _armUrlSync: () => {},
+        jumpToYear: (y) => {
+          protoCtrl.year = y;
+        },
+        _lazyAssetUrl: (relPath, key) => `${relPath}?v=${key}`,
+        _loadScriptOnce(url) {
+          fetched.push(url);
+          if (url.startsWith('js/atlas_api.js')) {
+            vm.runInContext(apiCode, sb, { filename: 'atlas_api.js' });
+            origProto.locate = function (opts) {
+              return { okLocate: opts };
+            };
+            origProto.resolvePlace = function (place, year) {
+              return { name: place, year };
+            };
+            origProto.inspect = function (opts) {
+              return { okInspect: opts };
+            };
+            if (hasModelContext) {
+              const origReg = origProto._registerWebMcpTools;
+              origProto._registerWebMcpTools = function () {
+                const res = origReg.call(this);
+                return res;
+              };
+            }
+          }
+          return Promise.resolve();
+        },
+      });
+      return {
+        sb,
+        Cls,
+        protoCtrl,
+        fetched,
+        getRegisteredTools: () => registeredTools,
+      };
+    };
+
+    // 1) Normal ?year=741 browser boot must NOT fetch atlas_api.js
+    const yrBoot = makeApiBootSandbox('?year=741');
+    yrBoot.protoCtrl._restoreFromQuery();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.strictEqual(
+      yrBoot.fetched.some((u) => u.startsWith('js/atlas_api.js')),
+      false,
+      'Normal browser ?year=741 must not lazy-load js/atlas_api.js'
+    );
+
+    // 2) ?year=763&place=剑外,巴峡 MUST lazy-load atlas_api.js
+    const placeBoot = makeApiBootSandbox('?year=763&place=%E5%89%91%E5%A4%96,%E5%B7%B4%E5%B3%A1');
+    placeBoot.protoCtrl._restoreFromQuery();
+    await new Promise((r) => setTimeout(r, 20));
+    assert(
+      placeBoot.fetched.some((u) => u.startsWith('js/atlas_api.js')),
+      '?place= deep-link must lazy-load js/atlas_api.js'
+    );
+
+    // 3) ?route=长安,洛阳 MUST lazy-load atlas_api.js
+    const routeBoot = makeApiBootSandbox('?route=%E9%95%BF%E5%AE%89,%E6%B4%9B%E9%98%B3');
+    routeBoot.protoCtrl._restoreFromQuery();
+    await new Promise((r) => setTimeout(r, 20));
+    assert(
+      routeBoot.fetched.some((u) => u.startsWith('js/atlas_api.js')),
+      '?route= deep-link must lazy-load js/atlas_api.js'
+    );
+
+    // 4) Headless UA on ?year=741 MUST lazy-load atlas_api.js for #atlas-inspect-json compatibility
+    const headlessBoot = makeApiBootSandbox('?year=741', 'HeadlessChrome/120.0.0.0');
+    headlessBoot.protoCtrl._restoreFromQuery();
+    await new Promise((r) => setTimeout(r, 60));
+    assert(
+      headlessBoot.fetched.some((u) => u.startsWith('js/atlas_api.js')),
+      'Headless Chrome ?year=741 must lazy-load js/atlas_api.js for #atlas-inspect-json'
+    );
+
+    // 5) window.atlasAPI stub on cold boot does not load atlas_api.js until called; WebMCP loads only with navigator.modelContext
+    const runBootAtlasApp = (hasModelContext) => {
+      const fetched = [];
+      let registered = 0;
+      const domListeners = {};
+      const sb = {
+        console,
+        URLSearchParams,
+        setTimeout,
+        clearTimeout,
+        DYNASTY_DATA: ctrl.dynasties,
+        ATLAS_SNAPSHOTS: ctrl.snapshots,
+        PROVINCE_OUTLINES: [],
+        HYDRO_DATA: { rivers: [], lakes: [] },
+        localStorage: { getItem: () => null, setItem: () => {} },
+        history: { replaceState: () => {} },
+        performance: { now: () => 0 },
+        requestAnimationFrame: () => {},
+        document: {
+          documentElement: { classList: { add: () => {}, remove: () => {} } },
+          getElementById: () => null,
+          querySelectorAll: () => [],
+          addEventListener: () => {},
+        },
+        location: { origin: 'https://deanchen.me', pathname: '/jiangshan-map/', search: '', hash: '' },
+        navigator: hasModelContext
+          ? {
+              userAgent: 'Mozilla/5.0',
+              language: 'zh-CN',
+              modelContext: {
+                registerTool() {
+                  registered++;
+                },
+              },
+            }
+          : { userAgent: 'Mozilla/5.0', language: 'zh-CN' },
+        addEventListener: (ev, fn) => {
+          (domListeners[ev] = domListeners[ev] || []).push(fn);
+        },
+        ATLAS_LORE_DATA: {
+          PERSON_PROFILES: loreData.PERSON_PROFILES,
+          CHINESE_ERA_SPANS: loreData.CHINESE_ERA_SPANS,
+          REGIONAL_ERA_TRACKS: loreData.REGIONAL_ERA_TRACKS,
+          PLACE_GAZETTEER: loreData.PLACE_GAZETTEER,
+        },
+      };
+      sb.window = sb;
+      vm.createContext(sb);
+      for (const rel of ['js/app.js', 'js/atlas_search.js']) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), sb, {
+          filename: path.basename(rel),
+        });
+      }
+      const Cls = sb.window.HistoricalAtlasController;
+      Object.assign(Cls.prototype, {
+        _bindDom() {
+          this.grpSettlements = { firstChild: true };
+          this.svg = { classList: { contains: () => false, add: () => {}, remove: () => {} } };
+        },
+        _applyCamera() {},
+        _rescaleSvgTypography() {},
+        _buildTerrainRivers() {},
+        _buildModernProvinces() {},
+        _buildNeighborCountries() {},
+        _buildScrubberBands() {},
+        _attachListeners() {},
+        applyLocale() {},
+        jumpToYear() {},
+        _holdDeferredLoads() {},
+        _releaseDeferredLoads() {},
+        _restoreFromQuery() {},
+        _isLoreDetailLoaded() {
+          return true;
+        },
+        _isPersonLoaded() {
+          return true;
+        },
+        _lazyAssetUrl: (relPath, key) => `${relPath}?v=${key}`,
+        _loadScriptOnce(url) {
+          fetched.push(url);
+          if (url.startsWith('js/atlas_api.js')) {
+            Cls.prototype.locate = (opts) => ({ okLocate: opts });
+            Cls.prototype.resolvePlace = (place, year) => ({ name: place, year });
+            Cls.prototype.inspect = (opts) => ({ okInspect: opts });
+            Cls.prototype._registerWebMcpTools = () => {
+              if (sb.navigator && sb.navigator.modelContext) sb.navigator.modelContext.registerTool({});
+              return [{}];
+            };
+          }
+          return Promise.resolve();
+        },
+      });
+      domListeners.DOMContentLoaded.forEach((fn) => fn());
+      if (sb.window.atlasApp) sb.window.atlasApp._fullSnapshotsLoaded = true;
+      return { sb, fetched, getRegistered: () => registered };
+    };
+
+    const coldApp = runBootAtlasApp(false);
+    assert.strictEqual(
+      coldApp.fetched.length,
+      0,
+      'bootAtlasApp() without navigator.modelContext must not fetch js/atlas_api.js'
+    );
+    assert.deepStrictEqual(
+      await coldApp.sb.window.atlasAPI.resolvePlace('长安', 741),
+      { name: '长安', year: 741 },
+      'window.atlasAPI.resolvePlace must lazy-load atlas_api.js and resolve cleanly'
+    );
+    assert(coldApp.fetched.some((u) => u.startsWith('js/atlas_api.js')));
+    assert.deepStrictEqual(
+      coldApp.sb.window.atlasAPI.inspect({ year: 741, place: '长安' }),
+      { okInspect: { year: 741, place: '长安' } },
+      'window.atlasAPI.inspect must run synchronously once atlas_api.js is loaded'
+    );
+
+    const webMcpApp = runBootAtlasApp(true);
+    await new Promise((r) => setTimeout(r, 20));
+    assert(
+      webMcpApp.fetched.some((u) => u.startsWith('js/atlas_api.js')) && webMcpApp.getRegistered() === 1,
+      'bootAtlasApp() with navigator.modelContext must lazy-load atlas_api.js and register WebMCP tools'
+    );
 
     // Offline resilience: failed lazy fetch shows retry card, cancels cleanly on close, and auto-recovers on 'online'.
     const onlineListeners = new Set();
@@ -4667,7 +5630,7 @@ async function runSearchRuntimeSuite(ctx) {
     };
     offlineSandbox.window = offlineSandbox;
     vm.createContext(offlineSandbox);
-    for (const rel of ['js/app.js', 'js/atlas_search.js', 'js/atlas_api.js']) {
+    for (const rel of ['js/app.js', 'js/atlas_search.js']) {
       vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), offlineSandbox, {
         filename: path.basename(rel),
       });
@@ -4757,6 +5720,308 @@ async function runSearchRuntimeSuite(ctx) {
       [108.94, 34.26, '长安', {}],
       'Reconnecting online must automatically retry and open the deferred genealogy view'
     );
+  }
+
+  // CUJ: Quick Search Enter/Arrow debounce flush & timer cancellation (Issue #677)
+  {
+    let nextTimerId = 1;
+    const pendingTimers = new Map();
+    const fakeSetTimeout = (fn, delay) => {
+      const id = nextTimerId++;
+      pendingTimers.set(id, { fn, delay });
+      return id;
+    };
+    const fakeClearTimeout = (id) => {
+      if (id !== null && id !== undefined) pendingTimers.delete(id);
+    };
+    const flushAllTimers = () => {
+      const entries = Array.from(pendingTimers.entries());
+      pendingTimers.clear();
+      for (const [, entry] of entries) entry.fn();
+    };
+    const pendingDebounceCount = () =>
+      Array.from(pendingTimers.values()).filter((t) => t.delay === 75).length;
+
+    const makeElement = (initialHidden = false) => {
+      const classes = new Set(initialHidden ? ['is-hidden'] : []);
+      const listeners = {};
+      const children = [];
+      let html = '';
+      const el = {
+        value: '',
+        placeholder: '',
+        title: '',
+        style: {
+          setProperty: () => {},
+          removeProperty: () => {},
+        },
+        get innerHTML() {
+          return html;
+        },
+        set innerHTML(v) {
+          html = String(v);
+          children.length = 0;
+        },
+        appendChild: (child) => {
+          children.push(child);
+          return child;
+        },
+        querySelectorAll: (sel) => {
+          if (sel === 'li:not(.sr-section-head):not(.sr-search-guide)') {
+            return children.filter(
+              (c) =>
+                !c.classList.contains('sr-section-head') &&
+                !c.classList.contains('sr-search-guide')
+            );
+          }
+          return [];
+        },
+        contains: (target) => target === el || children.includes(target),
+        setAttribute: () => {},
+        scrollIntoView: () => {},
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+              return classes.has(c);
+            }
+            if (force) classes.add(c);
+            else classes.delete(c);
+            return Boolean(force);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener: (ev, fn) => {
+          (listeners[ev] = listeners[ev] || []).push(fn);
+        },
+        dispatch: (ev, eventObj = {}) => {
+          let prevented = false;
+          const payload = Object.assign(
+            {
+              preventDefault: () => {
+                prevented = true;
+              },
+              stopPropagation: () => {},
+            },
+            eventObj
+          );
+          for (const fn of listeners[ev] || []) fn(payload);
+          return prevented;
+        },
+        _children: children,
+      };
+      return el;
+    };
+
+    const docListeners = {};
+    const searchInp = makeElement(false);
+    const searchList = makeElement(true);
+    const searchBox = makeElement(false);
+    const clearSearchBtn = makeElement(true);
+    const atlasShell = makeElement(false);
+    const domById = {
+      'inp-map-search': searchInp,
+      'map-search-results': searchList,
+      'map-search-box': searchBox,
+      'act-clear-search': clearSearchBtn,
+      'atlas-shell': atlasShell,
+    };
+    const fakeDoc = {
+      activeElement: null,
+      createElement: () => makeElement(false),
+      addEventListener: (ev, fn) => {
+        (docListeners[ev] = docListeners[ev] || []).push(fn);
+      },
+    };
+    searchInp.focus = () => {
+      const wasFocused = fakeDoc.activeElement === searchInp;
+      fakeDoc.activeElement = searchInp;
+      if (!wasFocused) searchInp.dispatch('focus');
+    };
+    searchInp.blur = () => {
+      if (fakeDoc.activeElement === searchInp) {
+        fakeDoc.activeElement = null;
+        searchInp.dispatch('blur');
+      }
+    };
+
+    const qsSandbox = {
+      console,
+      innerWidth: 1280,
+      document: fakeDoc,
+      setTimeout: fakeSetTimeout,
+      clearTimeout: fakeClearTimeout,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      ATLAS_EVENT_PINYIN: {},
+      ATLAS_LORE_DATA: {
+        PERSON_PROFILES: loreData.PERSON_PROFILES,
+        CHINESE_ERA_SPANS: loreData.CHINESE_ERA_SPANS,
+        REGIONAL_ERA_TRACKS: loreData.REGIONAL_ERA_TRACKS,
+        PLACE_GAZETTEER: loreData.PLACE_GAZETTEER,
+      },
+    };
+    qsSandbox.window = qsSandbox;
+    vm.createContext(qsSandbox);
+    for (const rel of ['js/app.js', 'js/atlas_search.js']) {
+      vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), qsSandbox, {
+        filename: path.basename(rel),
+      });
+    }
+    const QsClass = qsSandbox.window.HistoricalAtlasController;
+    const selectedItems = [];
+    const qsCtrl = Object.assign(Object.create(QsClass.prototype), {
+      locale: 'zh',
+      _id: (id) => domById[id] || null,
+      _zh: (s) => s,
+      _closeLayersPopover: () => {},
+      _closeMorePopover: () => {},
+      _closeLocalePopover: () => {},
+      _scheduleSearchWarmup: () => {},
+      _hasEnDict: () => true,
+      _isLoreDetailLoaded: () => true,
+      _isPersonLoaded: () => true,
+      _hasZhHant: () => true,
+      _canMatchEventPinyin: () => false,
+      _getSearchShowcasePool: () => ctrl._getSearchShowcasePool(),
+      _getSearchSampleQueries: () => ctrl._getSearchSampleQueries(),
+      _queryQuickSearch: (q) => ctrl._queryQuickSearch(q),
+      _selectSearchResult: (item) => {
+        selectedItems.push(item);
+        qsCtrl._clearQuickSearchInput();
+      },
+    });
+    qsCtrl._attachQuickSearchListeners();
+
+    // 1. Issue #677 exact repro: 贞观元年 rendered, paste 开元元年 and press Enter within 75ms
+    searchInp.focus();
+    searchInp.value = '贞观元年';
+    searchInp.dispatch('input');
+    assert.strictEqual(pendingDebounceCount(), 1, 'input should schedule 75ms debounce timer');
+    flushAllTimers();
+    assert(
+      searchList._children.some((li) => li.innerHTML.includes('贞观')),
+      '贞观元年 search results should render after 75ms'
+    );
+
+    searchInp.value = '开元元年';
+    searchInp.dispatch('input');
+    assert.strictEqual(pendingDebounceCount(), 1, 'new input should schedule pending 75ms debounce timer');
+    const enterPrevented = searchInp.dispatch('keydown', { key: 'Enter' });
+    assert.strictEqual(enterPrevented, true, 'Enter on valid pending query must call preventDefault');
+    assert.strictEqual(selectedItems.length, 1, 'Enter within 75ms must select the new query result');
+    assert.strictEqual(
+      selectedItems[0].year,
+      713,
+      `Immediate Enter after pasting 开元元年 must jump to 713 CE, got ${selectedItems[0].year}`
+    );
+    assert.strictEqual(
+      pendingDebounceCount(),
+      0,
+      'Selecting via Enter must cancel pending search debounce timer'
+    );
+    assert.strictEqual(qsCtrl._searchInputTimer, null);
+    flushAllTimers();
+    assert.strictEqual(
+      searchList.classList.contains('is-hidden'),
+      true,
+      'Dropdown must remain hidden after flushing timers post-selection'
+    );
+
+    // 2. Empty-to-valid immediate Enter
+    selectedItems.length = 0;
+    searchInp.focus();
+    searchInp.value = '不存在的年号xyz';
+    searchInp.dispatch('input');
+    flushAllTimers();
+    searchInp.value = '开元元年';
+    searchInp.dispatch('input');
+    searchInp.dispatch('keydown', { key: 'Enter' });
+    assert.strictEqual(selectedItems.length, 1, 'Empty-to-valid immediate Enter must select new result');
+    assert.strictEqual(selectedItems[0].year, 713);
+
+    // 3. Valid-to-empty immediate Enter must NOT select stale result
+    selectedItems.length = 0;
+    searchInp.focus();
+    searchInp.value = '贞观元年';
+    searchInp.dispatch('input');
+    flushAllTimers();
+    searchInp.value = '不存在的年号xyz';
+    searchInp.dispatch('input');
+    searchInp.dispatch('keydown', { key: 'Enter' });
+    assert.strictEqual(
+      selectedItems.length,
+      0,
+      'Valid-to-empty immediate Enter must not select stale previous result'
+    );
+    flushAllTimers();
+
+    // 4. Immediate ArrowDown within 75ms operates on flushed new results
+    selectedItems.length = 0;
+    const changanHits = ctrl._queryQuickSearch('长安');
+    assert(changanHits.length >= 2, 'Test fixture 长安 must return at least 2 hits');
+    searchInp.focus();
+    searchInp.value = '贞观元年';
+    searchInp.dispatch('input');
+    flushAllTimers();
+    searchInp.value = '长安';
+    searchInp.dispatch('input');
+    searchInp.dispatch('keydown', { key: 'ArrowDown' });
+    searchInp.dispatch('keydown', { key: 'Enter' });
+    assert.strictEqual(selectedItems.length, 1);
+    assert.strictEqual(
+      `${selectedItems[0].kind}:${selectedItems[0].titleZh}:${selectedItems[0].year}`,
+      `${changanHits[1].kind}:${changanHits[1].titleZh}:${changanHits[1].year}`,
+      'ArrowDown + Enter within 75ms must select index 1 of new query results'
+    );
+
+    // 5. Already-rendered ArrowDown + Enter preserves activeSearchIdx
+    selectedItems.length = 0;
+    searchInp.focus();
+    searchInp.value = '长安';
+    searchInp.dispatch('input');
+    flushAllTimers();
+    searchInp.dispatch('keydown', { key: 'ArrowDown' });
+    searchInp.dispatch('keydown', { key: 'Enter' });
+    assert.strictEqual(selectedItems.length, 1);
+    assert.strictEqual(
+      `${selectedItems[0].kind}:${selectedItems[0].titleZh}:${selectedItems[0].year}`,
+      `${changanHits[1].kind}:${changanHits[1].titleZh}:${changanHits[1].year}`,
+      'Already-rendered ArrowDown + Enter must preserve index 1 selection'
+    );
+
+    // 6. Escape within 75ms cancels pending timer so dropdown does not reopen
+    searchInp.focus();
+    searchInp.value = '开元元年';
+    searchInp.dispatch('input');
+    assert.strictEqual(pendingDebounceCount(), 1);
+    searchInp.dispatch('keydown', { key: 'Escape' });
+    assert.strictEqual(pendingDebounceCount(), 0, 'Escape must cancel pending 75ms debounce timer');
+    assert.strictEqual(qsCtrl._searchInputTimer, null);
+    assert.strictEqual(searchList.classList.contains('is-hidden'), true);
+    flushAllTimers();
+    assert.strictEqual(
+      searchList.classList.contains('is-hidden'),
+      true,
+      'Dropdown must stay hidden after Escape even if timers flush'
+    );
+
+    // 7. IME composition guard: Enter with isComposing or keyCode 229 must not flush or select
+    selectedItems.length = 0;
+    searchInp.focus();
+    searchInp.value = '开元元年';
+    searchInp.dispatch('input');
+    assert.strictEqual(pendingDebounceCount(), 1);
+    searchInp.dispatch('keydown', { key: 'Enter', isComposing: true });
+    searchInp.dispatch('keydown', { key: 'Enter', keyCode: 229 });
+    assert.strictEqual(selectedItems.length, 0, 'IME composing Enter must not trigger search selection');
+    assert.strictEqual(pendingDebounceCount(), 1, 'IME composing Enter must leave debounce timer intact');
+    qsCtrl._closeQuickSearch();
+    assert.strictEqual(pendingDebounceCount(), 0);
+    assert.strictEqual(qsCtrl._searchInputTimer, null);
   }
 }
 

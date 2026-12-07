@@ -7,6 +7,9 @@ const { spawnSync } = require('node:child_process');
 
 const WORKFLOWS = '.github/workflows';
 
+// Upstream's document, rebuilt after every merge instead of merged (see below).
+const INDEX_HTML = 'index.html';
+
 function synchronize({ cwd = process.cwd(), env = process.env } = {}) {
   function command(executable, args, allowed = [0]) {
     const result = spawnSync(executable, args, {
@@ -44,12 +47,15 @@ function synchronize({ cwd = process.cwd(), env = process.env } = {}) {
   try {
     git(['fetch', '--no-tags', '--', remote, `refs/heads/${branch}:${upstreamRef}`]);
     const upstreamSha = git(['rev-parse', upstreamRef]).stdout.trim();
-    // Match the existing index.html attribute; do not introduce a second merger.
+    // Upstream's .gitattributes names this driver, so it has to be defined: a named driver
+    // without a command line makes git abort the whole merge. What it produces no longer
+    // matters, because index.html is rebuilt from upstream's document below.
     git(['config', '--local', 'merge.sync-version.name', 'Jiangshan index.html asset hash auto-merge driver']);
     git(['config', '--local', 'merge.sync-version.driver', 'node scripts/sync_version.js --merge-driver %O %A %B']);
     const merge = git(['merge', '--no-ff', '--no-commit', upstreamRef], [0, 1]);
     const conflicts = git(['diff', '--name-only', '--diff-filter=U', '-z']).stdout.split('\0').filter(Boolean);
-    const businessConflicts = conflicts.filter((file) => !isWorkflow(file));
+    // index.html is rebuilt from upstream's document below, so a conflict in it never stops the sync.
+    const businessConflicts = conflicts.filter((file) => !isWorkflow(file) && file !== INDEX_HTML);
     if (businessConflicts.length) {
       const message = `Upstream synchronization stopped: unresolved business-file conflicts:\n${businessConflicts.map((file) => `- ${JSON.stringify(file)}`).join('\n')}`;
       if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `## Upstream merge conflicts\n\n${businessConflicts.map((file) => `- \`${JSON.stringify(file)}\``).join('\n')}\n`);
@@ -66,9 +72,20 @@ function synchronize({ cwd = process.cwd(), env = process.env } = {}) {
     if (baseWorkflows || indexedWorkflows) {
       git(['restore', `--source=${baseSha}`, '--staged', '--worktree', '--', WORKFLOWS]);
     }
+    // index.html is upstream's document with generated hashes, never a merge of two markups.
+    // This fork changes only two values in it, and scripts/sync_version.js derives both from the
+    // merged files (the js/app.js hash and data-v-narrator), so the merge result is discarded and
+    // the file rebuilt from upstream's copy. That covers the driver above as well: it runs the
+    // pre-merge hash script against upstream's new document and stopped the sync whenever
+    // upstream changed the document and its asset lists together (2026-11-28, 2026-12-03).
+    // Fork-specific markup belongs in desktop/prepare.cjs, not here: the next sync replaces it.
+    if (git(['ls-tree', '--name-only', upstreamSha, '--', INDEX_HTML]).stdout.trim() !== INDEX_HTML) {
+      throw new Error(`Upstream ${branch} no longer has ${INDEX_HTML} (deleted or renamed); take its document manually.`);
+    }
+    git(['restore', `--source=${upstreamSha}`, '--staged', '--worktree', '--', INDEX_HTML]);
     hashStarted = true;
     command(process.execPath, ['scripts/sync_version.js']);
-    git(['add', '--', 'index.html']);
+    git(['add', '--', INDEX_HTML]);
     const changed = git(['diff', '--cached', '--quiet', '--exit-code'], [0, 1]).status === 1;
     if (hasMerge() || changed) {
       git(['commit', '-m', `chore: sync upstream ${branch} (${upstreamSha.slice(0, 12)})`]);

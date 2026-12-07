@@ -49,6 +49,12 @@
       this.genealogySheetExpanded = next;
       if (cardEl && cardEl.classList) {
         cardEl.classList.toggle('is-sheet-expanded', next);
+        if (next && typeof cardEl.querySelector === 'function') {
+          const curRow = cardEl.querySelector('#genealogy-timeline li.is-current');
+          if (curRow && typeof curRow.scrollIntoView === 'function') {
+            curRow.scrollIntoView({ block: 'center' });
+          }
+        }
       }
       if (btnEl) {
         btnEl.innerHTML = next ? SVG_ICONS.collapse : SVG_ICONS.expand;
@@ -69,6 +75,8 @@
           .forEach((el) => el.classList.remove('is-trace-city'));
       }
       this._syncTracedPrefecture();
+      const cardEl = this._id('genealogy-card');
+      if (cardEl && cardEl.classList) cardEl.classList.remove('is-person-step');
     }
 
     _syncTracedPrefecture() {
@@ -1029,8 +1037,11 @@
     }
 
     openGenealogyAt(lng, lat, customLabel = null, opts = {}) {
+      this._suspendedGenealogy = null;
       const fromYearSync = Boolean(opts && opts.fromYearSync);
       const preserveScroll = Boolean(opts && opts.preserveScroll);
+      let pendingRestoreScrollTop =
+        opts && typeof opts.restoreScrollTop === 'number' ? opts.restoreScrollTop : null;
       const isSamePlace =
         this.activeTrace &&
         Math.hypot(this.activeTrace[0] - lng, this.activeTrace[1] - lat) < 0.01;
@@ -1075,6 +1086,9 @@
       }
       if (!isSamePlace) {
         this.genealogyEventsOnly = false;
+      }
+      if (opts && typeof opts.eventsOnly === 'boolean') {
+        this.genealogyEventsOnly = opts.eventsOnly;
       }
       this.activeTrace = [lng, lat];
       this._scheduleUrlSync();
@@ -1238,7 +1252,11 @@
         });
       }
 
-      this._id('genealogy-card').classList.remove('is-hidden');
+      const genCardEl = this._id('genealogy-card');
+      if (genCardEl && genCardEl.classList) {
+        genCardEl.classList.remove('is-hidden');
+        genCardEl.classList.remove('is-person-step');
+      }
       const vf = this._id('viewport-frame');
       if (vf) vf.classList.add('has-active-genealogy');
       this._syncTracedPrefecture();
@@ -1269,17 +1287,22 @@
           identityModern,
           rowsData
         );
-        const capInfo =
-          capDynasties > 0
-            ? this.locale === 'en'
-              ? ` · Capital in ${capDynasties} mapped era${capDynasties > 1 ? 's' : ''}`
-              : ` · 图中 ${capDynasties} 朝建都`
-            : '';
-        const coordText = `${lng.toFixed(2)}°E, ${lat.toFixed(2)}°N${capInfo}${
-          totalEvents === 0
-            ? ' · ' + this.uiStr('trace_click_hint', '点击任一朝代可切换地图')
-            : ''
-        }`;
+        const hasPlaceIdentity = Boolean(matchedPass || identityModern || this.activeTraceLabel);
+        const subParts = [];
+        if (!hasPlaceIdentity) {
+          subParts.push(`${lng.toFixed(2)}°E, ${lat.toFixed(2)}°N`);
+        }
+        if (capDynasties > 0) {
+          subParts.push(
+            this.locale === 'en'
+              ? `Capital in ${capDynasties} mapped era${capDynasties > 1 ? 's' : ''}`
+              : `图中 ${capDynasties} 朝建都`
+          );
+        }
+        if (totalEvents === 0) {
+          subParts.push(this.uiStr('trace_click_hint', '点击任一朝代可切换地图'));
+        }
+        const subLeftText = subParts.join(' · ');
 
         const retP = this.activeReturnPerson;
         const retBtnHtml = retP
@@ -1313,8 +1336,9 @@
                   this.genealogyEventsOnly ? 'is-active' : ''
                 }">${btnLabel}</button>`
               : '';
+          if (subEl.classList) subEl.classList.toggle('is-actions-only', !subLeftText);
           subEl.innerHTML =
-            `<span>${coordText}</span>` +
+            (subLeftText ? `<span>${subLeftText}</span>` : '') +
             `<span class="person-sub-actions">${retBtnHtml}${placeTopicHtml}${filterHtml}</span>`;
           const retBtn = this._id('act-return-person');
           if (retBtn && retP) {
@@ -1332,7 +1356,8 @@
             });
           }
         } else {
-          subEl.textContent = coordText;
+          if (subEl.classList) subEl.classList.remove('is-actions-only');
+          subEl.textContent = subLeftText;
         }
 
         const loreEl = this._id('genealogy-lore');
@@ -1371,10 +1396,30 @@
           } = r;
           const li = document.createElement('li');
           if (isCurDyn) li.classList.add('is-current');
+          const showPolityYear = Boolean(
+            polityHit && d && d.title && !d.title.endsWith(polityHit) && Number.isFinite(r.targetYear)
+          );
+          const formatPolityWithYear = (polTitle) => {
+            const polText = this.trTerm(polTitle);
+            if (!showPolityYear) return polText;
+            const yrNum = Math.round(r.targetYear);
+            const yrStr =
+              this.locale === 'en'
+                ? this.formatYear(yrNum)
+                : `${yrNum <= 0 ? '前' + (-yrNum || 1) : yrNum}年`;
+            if (this.locale === 'en') {
+              return polText.endsWith(')')
+                ? `${polText.slice(0, -1)}, ${yrStr})`
+                : `${polText} (${yrStr})`;
+            }
+            return polText.endsWith('）')
+              ? `${polText.slice(0, -1)} · ${yrStr}）`
+              : `${polText}（${yrStr}）`;
+          };
           const mainStr = adminHits.length
             ? adminHits.join(' · ')
             : polityHit
-              ? this.trTerm(polityHit)
+              ? formatPolityWithYear(polityHit)
               : coastalFallback
                 ? this.uiStr('coastal_unaccreted', '（古海岸线外 / 滨海）')
                 : this.uiStr('beyond_recorded', '（域外 / 未设郡县）');
@@ -1390,7 +1435,7 @@
 
           const subParts = [];
           if (adminHits.length && polityHit) {
-            subParts.push(`${this.uiStr('belongs_to', '属 ')}${this.trTerm(polityHit)}`);
+            subParts.push(`${this.uiStr('belongs_to', '属 ')}${formatPolityWithYear(polityHit)}`);
           } else if (coastalFallback) {
             const shoreParts = [];
             if (coastalFallback.shorePolity) {
@@ -1406,10 +1451,6 @@
             }
           }
           if (near) {
-            const distStr =
-              near.km < 25
-                ? this.uiStr('at_here', '即此地')
-                : `${Math.round(near.km)} km`;
             const rawNearAnc = this._settlementAncient(near.s, r.targetYear);
             const nearCityName =
               d.key === 'roc' || d.key === 'prc'
@@ -1419,21 +1460,30 @@
                   ? this.trModernCity(near.s.rawModern)
                   : this.trModernCity(rawNearAnc)
                 : this.trTerm(rawNearAnc);
-            const nearPrefix =
-              d.key === 'prc'
-                ? near.km < 25
+            if (near.km < 25) {
+              const directPrefix =
+                d.key === 'prc'
                   ? this.locale === 'en'
                     ? 'Modern city: '
                     : '现代城市：'
                   : this.locale === 'en'
+                    ? 'Ancient city: '
+                    : '古城：';
+              subParts.push(`${directPrefix}${nearCityName}`);
+            } else {
+              const distStr = `${Math.round(near.km)} km`;
+              const nearPrefix =
+                d.key === 'prc'
+                  ? this.locale === 'en'
                     ? 'Nearby city: '
                     : '邻近城市：'
-                : this.uiStr('near_city', '邻近古城：');
-            subParts.push(
-              this.locale === 'en'
-                ? `${nearPrefix}${nearCityName} (${distStr})`
-                : `${nearPrefix}${nearCityName}（${distStr}）`
-            );
+                  : this.uiStr('near_city', '邻近古城：');
+              subParts.push(
+                this.locale === 'en'
+                  ? `${nearPrefix}${nearCityName} (${distStr})`
+                  : `${nearPrefix}${nearCityName}（${distStr}）`
+              );
+            }
             const capUsedRemark =
               isCapHere && this.locale !== 'en' && near.s.remark && near.s.remark.length <= 6;
             if (near.km < 25 && near.s.remark && !capUsedRemark) {
@@ -1474,7 +1524,22 @@
               const targetY = this._clampYearToDynasty(d, ev.year);
               this.jumpToYear(targetY);
               if (ev.milestone) {
-                this.openMilestoneBalloon(d, ev.milestone);
+                const suspended =
+                  typeof window !== 'undefined' && window.innerWidth <= 900 && this.activeTrace
+                    ? {
+                        lng: this.activeTrace[0],
+                        lat: this.activeTrace[1],
+                        label: this.activeTraceLabel || null,
+                        returnPerson: this.activeReturnPerson || null,
+                        eventsOnly: Boolean(this.genealogyEventsOnly),
+                        scrollTop: scrollEl ? scrollEl.scrollTop : 0,
+                      }
+                    : null;
+                this.openMilestoneBalloon(
+                  d,
+                  ev.milestone,
+                  suspended ? { suspendedGenealogy: suspended } : {}
+                );
               }
             });
           });
@@ -1488,7 +1553,10 @@
         }
 
         const curLi = listEl.querySelector('li.is-current');
-        if (curLi && scrollEl.scrollHeight > scrollEl.clientHeight) {
+        if (typeof pendingRestoreScrollTop === 'number' && scrollEl) {
+          scrollEl.scrollTop = Math.max(0, pendingRestoreScrollTop);
+          pendingRestoreScrollTop = null;
+        } else if (curLi && scrollEl.scrollHeight > scrollEl.clientHeight) {
           const liTop = curLi.offsetTop - (scrollEl === listEl ? listEl.offsetTop : 0);
           const liBottom = liTop + curLi.offsetHeight;
           const alreadyVisible =
