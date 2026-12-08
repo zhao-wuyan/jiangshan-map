@@ -2414,7 +2414,7 @@
       const moreBtn = this._id('act-more-menu');
       if (moreBtn) {
         const moreLbl =
-          this.locale === 'en' ? 'Story & author links' : this._zh('创作手记与更多链接');
+          this.locale === 'en' ? 'More actions & about' : this._zh('更多操作与关于');
         moreBtn.title = moreLbl;
         if (typeof moreBtn.setAttribute === 'function') {
           moreBtn.setAttribute('aria-label', moreLbl);
@@ -2424,8 +2424,10 @@
         const el = this._id(id);
         if (el) el.textContent = this.locale === 'en' ? enTxt : this._zh(zhTxt);
       };
-      setMoreCopy('lbl-more-guide', 'About & Guide', '关于本站 · 玩法指南');
-      setMoreCopy('sub-more-guide', 'Shortcuts · Sources & notices', '快捷操作 · 数据来源与声明');
+      setMoreCopy('lbl-more-copy-link', 'Copy Share Link', '复制当前链接');
+      setMoreCopy('sub-more-copy-link', 'Current year, person, or event', '含当前年份、人物或事件定位');
+      setMoreCopy('lbl-more-guide', 'About', '关于本站');
+      setMoreCopy('sub-more-guide', 'Guide · Sources & notices', '玩法指南 · 数据来源与声明');
       const aboutHrefBase =
         this.locale === 'en'
           ? 'topics/about-en.html'
@@ -2434,12 +2436,10 @@
             : 'topics/about.html';
       const guideLink = this._id('lnk-more-guide');
       if (guideLink) guideLink.href = aboutHrefBase;
-      setMoreCopy('lbl-more-story', 'Making-Of Essay', '创作手记 · 幕后故事');
+      setMoreCopy('lbl-more-story', 'Making-Of', '创作手记');
       setMoreCopy('sub-more-story', 'From textbook maps to Jiangshan (ZH)', '从课本插图到开源历史地图');
-      setMoreCopy('lbl-more-about', 'Author Blog', '作者博客 · 更多作品');
-      setMoreCopy('sub-more-about', 'More projects · deanchen.me', 'deanchen.me');
-      setMoreCopy('lbl-more-contact', 'Guestbook & Errata', '访客留言 · 史料勘误');
-      setMoreCopy('sub-more-contact', 'Public notes · Report errors', '留言交流 · 纠错与建议反馈');
+      setMoreCopy('lbl-more-contact', 'Feedback', '留言勘误');
+      setMoreCopy('sub-more-contact', 'Guestbook · Report errors', '访客留言 · 纠错与建议反馈');
       setMoreCopy('lbl-more-github', 'GitHub Repository', 'GitHub 开源仓库');
       setMoreCopy('sub-more-github', 'DeanChensj/jiangshan-map · ★ Star', 'DeanChensj/jiangshan-map · ★ Star');
       if (typeof this._updateFeedbackUi === 'function') this._updateFeedbackUi();
@@ -2586,7 +2586,7 @@
       }
       const ariaMap = [
         ['layers-popover', 'Map layers', '地图图层开关'],
-        ['more-popover', 'Story & author links', '创作手记与更多链接'],
+        ['more-popover', 'More actions & about', '更多操作与关于'],
         ['challenge-card', 'Ancient Place Quiz', '古地名小试挑战'],
         ['genealogy-card', 'Place administrative genealogy', '古今地点沿革卡片'],
         ['journey-card', 'Historical route overlay', '行迹叠图卡片'],
@@ -3526,22 +3526,26 @@
         path.dataset.polityRole = pol.role;
 
         if (pol.anchor) {
-          const [cx, cy] = this.projector.toScreen(pol.anchor[0], pol.anchor[1]);
-          const lbl = this._svgNode(
-            'text',
-            {
-              class: `polity-caption ${pol.role}`,
-              'data-x': cx.toFixed(1),
-              'data-y': cy.toFixed(1),
-              'data-base-x': cx.toFixed(1),
-              'data-base-y': cy.toFixed(1),
-            },
-            polLabelParent
-          );
-          lbl._polShape = pol.shape;
-          lbl.dataset.polityTitle = pol.title;
-          lbl.dataset.polityRole = pol.role;
-          lbl.textContent = this._mapText(this.trTerm(pol.title));
+          for (const part of this._splitPolityLabelParts(pol)) {
+            if (!part.coord) continue;
+            const [cx, cy] = this.projector.toScreen(part.coord[0], part.coord[1]);
+            const lbl = this._svgNode(
+              'text',
+              {
+                class: `polity-caption ${pol.role}`,
+                'data-x': cx.toFixed(1),
+                'data-y': cy.toFixed(1),
+                'data-base-x': cx.toFixed(1),
+                'data-base-y': cy.toFixed(1),
+              },
+              polLabelParent
+            );
+            lbl._polShape = part.shape;
+            lbl.dataset.polityTitle = pol.title;
+            lbl.dataset.polityRole = pol.role;
+            if (part.isSub) lbl.dataset.isSubCaption = '1';
+            lbl.textContent = this._mapText(this.trTerm(pol.title));
+          }
         }
       }
       // Prefectures and first-level regions come from a different base map than the polity
@@ -3578,6 +3582,83 @@
         this._syncTracedPrefecture();
       }
       this._rescaleSvgTypography();
+    }
+
+    _splitPolityLabelParts(pol) {
+      if (!pol || !pol.anchor || pol.role === 'neighbor' || !pol.shape || pol.shape.type !== 'MultiPolygon') {
+        return [{ coord: pol && pol.anchor, shape: pol && pol.shape, isSub: false }];
+      }
+      const coordsList = Array.isArray(pol.shape.coordinates) ? pol.shape.coordinates : [];
+      if (coordsList.length <= 1) {
+        return [{ coord: pol.anchor, shape: pol.shape, isSub: false }];
+      }
+      const ringArea = (ring) => {
+        if (!Array.isArray(ring) || ring.length < 3) return 0;
+        let a = 0;
+        for (let i = 0; i < ring.length - 1; i++) {
+          a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+        }
+        return Math.abs(a * 0.5);
+      };
+      const parts = coordsList.map((coords) => ({
+        coords,
+        shape: { type: 'Polygon', coordinates: coords },
+        area: ringArea(coords[0]),
+      }));
+      const primaryPart = parts.find((pt) =>
+        MercatorProjector.pointInShape(pol.anchor[0], pol.anchor[1], pt.shape)
+      );
+      const out = [{ coord: pol.anchor, shape: primaryPart ? primaryPart.shape : pol.shape, isSub: false }];
+      if (!pol.title || pol.title.length > 4) return out;
+      const maxArea = Math.max(...parts.map((pt) => pt.area));
+      for (const pt of parts) {
+        if (pt === primaryPart || pt.area < 1.6 || pt.area < maxArea * 0.28) continue;
+        const ring = pt.coords[0];
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (let i = 0; i < ring.length; i++) {
+          const [rx, ry] = ring[i];
+          if (rx < minX) minX = rx;
+          if (rx > maxX) maxX = rx;
+          if (ry < minY) minY = ry;
+          if (ry > maxY) maxY = ry;
+        }
+        const distToRing = (px, py) => {
+          let best = Infinity;
+          for (let i = 0; i < ring.length - 1; i++) {
+            const [x1, y1] = ring[i];
+            const [x2, y2] = ring[i + 1];
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len2 = dx * dx + dy * dy || 1e-12;
+            const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+            const d = Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+            if (d < best) best = d;
+          }
+          return best;
+        };
+        let bestPt = null;
+        let bestDist = -1;
+        const gridN = 7;
+        for (let ix = 1; ix < gridN; ix++) {
+          for (let iy = 1; iy < gridN; iy++) {
+            const px = minX + ((maxX - minX) * ix) / gridN;
+            const py = minY + ((maxY - minY) * iy) / gridN;
+            if (!MercatorProjector.pointInShape(px, py, pt.shape)) continue;
+            const d = distToRing(px, py);
+            if (d > bestDist) {
+              bestDist = d;
+              bestPt = [px, py];
+            }
+          }
+        }
+        if (bestPt && Math.hypot(bestPt[0] - pol.anchor[0], bestPt[1] - pol.anchor[1]) >= 2.2) {
+          out.push({ coord: bestPt, shape: pt.shape, isSub: true });
+        }
+      }
+      return out;
     }
 
     _buildRegionBoundaryPath(snap) {
@@ -7546,10 +7627,15 @@
         const x = cancel ? null : pendingX, dragged = Boolean(this.isScrubbing);
         stopRaf(); scrubbing = this._scrubberPointerDown = this.isScrubbing = false; rect = null;
         if (this.svg && this.svg.classList) this.svg.classList.remove('is-scrubbing');
+        const yearBeforeFlush = this.year;
         if (x !== null) scrubAt(x);
         if (h && h.z) this._setScrubberView(h.prev.start, h.prev.end);
         if (!cancel) this._revealScrubberYear();
         if (dragged && !this.activePerson && this.dynasties && this.dynasties[this.dynastyIdx]) this._syncAutoMilestoneBalloon(this.dynasties[this.dynastyIdx]);
+        const genCard = this._id('genealogy-card');
+        if (dragged && this.year === yearBeforeFlush && this.activeTrace && genCard && !genCard.classList.contains('is-hidden')) {
+          this._openGenealogy(this.activeTrace[0], this.activeTrace[1], null, { fromYearSync: true });
+        }
         if (h && h.z) this._syncScrubberUi();
       };
       track.addEventListener('pointerup', (e) => end(e, false));
@@ -8072,7 +8158,7 @@
       const preserveScroll = Boolean(this._preserveGenealogyScrollOnce);
       this._preserveGenealogyScrollOnce = false;
       const genCard = this._id('genealogy-card');
-      if (this.activeTrace && genCard && !genCard.classList.contains('is-hidden')) {
+      if (!this.isScrubbing && this.activeTrace && genCard && !genCard.classList.contains('is-hidden')) {
         this._openGenealogy(this.activeTrace[0], this.activeTrace[1], null, {
           fromYearSync: true,
           preserveScroll,
@@ -8183,6 +8269,7 @@
           clearInterval(this.personTimer);
           this.personTimer = null;
           if (typeof this.silenceNarrator === 'function') this.silenceNarrator();
+          this._updateAutoplayUi();
         }
         if (typeof this.stepPersonEvent === 'function') this.stepPersonEvent(dir > 0 ? 1 : -1);
         return;
@@ -10841,9 +10928,21 @@
       return true;
     }
 
+    _resetMoreCopyUi() {
+      if (this._moreCopyTimer) {
+        clearTimeout(this._moreCopyTimer);
+        this._moreCopyTimer = null;
+      }
+      const btn = this._id('act-more-copy-link');
+      const lbl = this._id('lbl-more-copy-link');
+      if (btn) btn.classList.remove('is-copied');
+      if (lbl) lbl.textContent = this.locale === 'en' ? 'Copy Share Link' : this._zh('复制当前链接');
+    }
+
     _closeMorePopover() {
       const morePopover = this._id('more-popover');
       const moreBtn = this._id('act-more-menu');
+      this._resetMoreCopyUi();
       if (
         !morePopover ||
         morePopover.classList.contains('is-hidden') ||
@@ -11505,6 +11604,49 @@
         morePopover.addEventListener('click', () => {
           this._closeMorePopover();
         });
+        const copyLinkBtn = this._id('act-more-copy-link');
+        if (copyLinkBtn) {
+          copyLinkBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!this.challenge && typeof this._writeUrlState === 'function') this._writeUrlState();
+            const shareUrl = typeof window !== 'undefined' && window.location ? window.location.href : '';
+            const showResult = (ok) => {
+              if (this._moreCopyTimer) clearTimeout(this._moreCopyTimer);
+              const lbl = this._id('lbl-more-copy-link');
+              copyLinkBtn.classList.toggle('is-copied', Boolean(ok));
+              if (lbl) {
+                lbl.textContent = ok
+                  ? (this.locale === 'en' ? 'Link Copied' : this._zh('已复制当前链接'))
+                  : (this.locale === 'en' ? 'Copy Failed' : this._zh('复制失败，请手动复制地址栏'));
+              }
+              this._moreCopyTimer = setTimeout(() => {
+                this._moreCopyTimer = null;
+                if (ok) this._closeMorePopover();
+                else this._resetMoreCopyUi();
+              }, ok ? 850 : 1500);
+            };
+            const legacyCopy = () => {
+              if (typeof document === 'undefined' || !document.body || typeof document.execCommand !== 'function') return false;
+              const ta = document.createElement('textarea');
+              ta.value = shareUrl;
+              ta.setAttribute('readonly', '');
+              ta.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+              document.body.appendChild(ta);
+              ta.select();
+              let ok = false;
+              try { ok = document.execCommand('copy'); } catch (_) {}
+              ta.remove();
+              return ok;
+            };
+            if (!shareUrl) { showResult(false); return; }
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              navigator.clipboard.writeText(shareUrl).then(() => showResult(true)).catch(() => showResult(legacyCopy()));
+            } else {
+              showResult(legacyCopy());
+            }
+          });
+        }
         const contactLink = this._id('lnk-more-contact');
         if (contactLink) {
           contactLink.addEventListener('click', (e) => {
@@ -12422,7 +12564,15 @@
           this._recordGestureClick();
           if (e.pointerType === 'touch') {
             const now = Date.now();
+            const hitJourneyPin =
+              Boolean(e.target && e.target.closest && e.target.closest('.journey-node')) ||
+              Boolean(
+                this.activePerson &&
+                  typeof this._findNearestPersonPin === 'function' &&
+                  this._findNearestPersonPin(e.clientX, e.clientY, 26)
+              );
             if (
+              !hitJourneyPin &&
               this.lastTouchTap &&
               now - this.lastTouchTap.time <= 340 &&
               Math.hypot(e.clientX - this.lastTouchTap.x, e.clientY - this.lastTouchTap.y) <= 28
@@ -12445,7 +12595,7 @@
               this._openGenealogy(lng, lat);
               return;
             }
-            this.lastTouchTap = { time: now, x: e.clientX, y: e.clientY };
+            this.lastTouchTap = hitJourneyPin ? null : { time: now, x: e.clientX, y: e.clientY };
           }
 
           const hitTarget = document.elementFromPoint(e.clientX, e.clientY) || e.target;
@@ -12470,6 +12620,7 @@
             journeyNodeEl = this._findNearestPersonPin(e.clientX, e.clientY, 26);
           }
           if (journeyNodeEl && journeyNodeEl.dataset.stopIdx !== undefined) {
+            this._lastJourneyPinClickTime = Date.now();
             if (this.activeCustomRoute) {
               this.selectCustomRouteStop(Number(journeyNodeEl.dataset.stopIdx), true);
               return;
@@ -12586,6 +12737,12 @@
       this.svg.addEventListener('pointercancel', endPointer);
       this.svg.addEventListener('dblclick', (e) => {
         if (this.challenge) return;
+        if (
+          (e.target && e.target.closest && e.target.closest('.journey-node')) ||
+          (this._lastJourneyPinClickTime && Date.now() - this._lastJourneyPinClickTime < 500)
+        ) {
+          return;
+        }
         if (this._annotActiveTool && this._annotActiveTool !== 'pan') return;
         this._recordGestureClick();
         const [sx, sy] = this._clientToSvgPoint(e.clientX, e.clientY);

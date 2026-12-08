@@ -366,21 +366,21 @@
         var ps = document.createElement('link');
         ps.rel = 'preload';
         ps.as = 'script';
-        ps.href = 'js/atlas_person.js?v=9c9af0a9';
+        ps.href = 'js/atlas_person.js?v=91e2f184';
         document.head.appendChild(ps);
       }
       if (/[?&](?:place|lng|trace|quiz)=/.test(location.search)) {
         var gs = document.createElement('link');
         gs.rel = 'preload';
         gs.as = 'script';
-        gs.href = 'js/atlas_genealogy.js?v=ce1375b0';
+        gs.href = 'js/atlas_genealogy.js?v=d7a77b3c';
         document.head.appendChild(gs);
       }
       if (/[?&](?:place|lng|hover|route)=/.test(location.search)) {
         var api = document.createElement('link');
         api.rel = 'preload';
         api.as = 'script';
-        api.href = 'js/atlas_api.js?v=57cbcf68';
+        api.href = 'js/atlas_api.js?v=06f4ba45';
         document.head.appendChild(api);
       }
       if (!/[?&](year|place|lng|person|event|journey|trace|q)=/.test(location.search)) {
@@ -401,12 +401,28 @@
     })();
   </script>
   <title>江山时序 · 中国历史地图时间轴（战国至现代历代疆域、州郡政区与古今地名沿革）</title>
-  <link rel="stylesheet" href="css/style.css?v=637ea132" />
+  <link rel="stylesheet" href="css/style.css?v=0a7478c4" />
   <script defer src="js/china_geo_data.js?v=aa50363b"></script>
-  <script defer src="js/atlas_boot.js?v=8a727ba2"></script>
+  <script defer src="js/atlas_boot.js?v=e76e4c48"></script>
   <script defer src="js/map_data.js?v=fe6f2589"></script>
   <script defer src="js/lore_core.js?v=1c4315c8"></script>
-  <script defer id="atlas-app-script" src="js/app.js?v=edbe3a1c" data-v-snapshots="ab6b2e51" data-v-i18n="356f129c" data-v-lore="05f4d3a6" data-v-pinyin="99bf1302" data-v-hant="3afdab47" data-v-quiz="95f802ce" data-v-quiz-poster="1f34533e" data-v-narrator="ce955ca9" data-v-sources="1c579512" data-v-person="9c9af0a9" data-v-genealogy="ce1375b0" data-v-api="57cbcf68" data-v-feedback="17f36ed6" data-v-annotate="824b4fd0"></script>
+  <script defer id="atlas-app-script"
+    src="js/app.js?v=ab0ad24c"
+    data-v-hant="3afdab47"
+    data-v-snapshots="87d08f94"
+    data-v-quiz-poster="1f34533e"
+    data-v-lore="dfbb12a3"
+    data-v-genealogy="d7a77b3c"
+    data-v-sources="1c579512"
+    data-v-annotate="824b4fd0"
+    data-v-i18n="356f129c"
+    data-v-narrator="ce955ca9"
+    data-v-person="91e2f184"
+    data-v-feedback="17f36ed6"
+    data-v-pinyin="99bf1302"
+    data-v-quiz="95f802ce"
+    data-v-api="06f4ba45"
+  ></script>
   <script defer src="js/atlas_search.js?v=dd6f3032"></script>
   <meta name="description" id="meta-description" content="交互式中国历史地图时间轴（公元前403年战国三家分晋至现代）：浏览18个朝代200+多阶段历史疆域、州郡道省政区、黄河改道水系、历代古城古今地名对照（点地溯源）、天下名关与青史人物行迹，支持现代省界对照、古地名挑战与简繁中英三语。" />
   <meta name="keywords" content="江山时序,江山时序历史地图,中国历史地图,历史地图时间轴,历代疆域变迁,中国历代地图,古今地名对照,政区沿革查询,点地溯源,古诗词路线地图,战国七雄地图,秦朝郡县地图,西汉地图,西域都护府,三国地图,东晋十六国地图,南北朝地图,唐朝地图,五代十国地图,燕云十六州,北宋地图,南宋地图,大理国地图,元朝行省地图,明朝地图,清朝地图,名关雄隘,函谷关,潼关,剑门关,雁门关,玉门关,山海关,张骞出使西域路线,诸葛亮北伐路线,玄奘西行路线,李白壮游路线,杜甫闻官军收河南河北路线,苏轼贬谪路线,文天祥过零丁洋路线,王阳明行迹,长平之战地图,赤壁之战地图,淝水之战地图,Historical Atlas of China,Chinese History Map Timeline,Jiangshan Atlas" />
@@ -855,7 +871,7 @@
           <span class="star-mark" aria-hidden="true">★</span>
           <span id="lbl-github-star">Star</span>
         </a>
-        <button id="act-more-menu" class="action-btn subtle more-menu-btn" type="button" aria-expanded="false" aria-controls="more-popover" title="创作手记与更多链接" aria-label="创作手记与更多链接">
+        <button id="act-more-menu" class="action-btn subtle more-menu-btn" type="button" aria-expanded="false" aria-controls="more-popover" title="更多操作与关于" aria-label="更多操作与关于">
           <span class="more-dots-mark" aria-hidden="true">⋯</span>
         </button>
       </div>
@@ -896,33 +912,34 @@
         </button>
       </div>
 
-      <div id="more-popover" class="more-popover is-hidden" role="menu" aria-label="创作手记与更多链接">
+      <div id="more-popover" class="more-popover is-hidden" role="menu" aria-label="更多操作与关于">
+        <button id="act-more-copy-link" class="more-pop-link more-mobile-only" type="button" role="menuitem">
+          <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.3 9.7l3.4-3.4M8.5 4.2l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L12 7.7M7.5 11.8l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L4 8.3" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="more-link-text">
+            <span id="lbl-more-copy-link" class="more-link-title">复制当前链接</span>
+            <span id="sub-more-copy-link" class="more-link-sub">含当前年份、人物或事件定位</span>
+          </span>
+        </button>
+        <div class="more-pop-divider more-mobile-only" role="separator"></div>
         <a id="lnk-more-guide" class="more-pop-link" role="menuitem" href="topics/about.html" target="_blank" rel="noopener">
           <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.35"/><line x1="8" y1="7.2" x2="8" y2="11.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.9" fill="currentColor"/></svg>
           <span class="more-link-text">
-            <span id="lbl-more-guide" class="more-link-title">关于本站 · 玩法指南</span>
-            <span id="sub-more-guide" class="more-link-sub">快捷操作 · 数据来源与声明</span>
+            <span id="lbl-more-guide" class="more-link-title">关于本站</span>
+            <span id="sub-more-guide" class="more-link-sub">玩法指南 · 数据来源与声明</span>
           </span>
         </a>
         <a id="lnk-more-story" class="more-pop-link" role="menuitem" href="https://deanchen.me/history/atlas/2026/10/25/jiangshan-map-story.html" target="_blank" rel="noopener noreferrer">
           <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 2.2h8.2a1.4 1.4 0 0 1 1.4 1.4v10.2l-2.6-1.6-2.5 1.6-2.5-1.6-2 1.2V3.6a1.4 1.4 0 0 1 1.4-1.4z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><line x1="5.3" y1="5.6" x2="10.5" y2="5.6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><line x1="5.3" y1="8.2" x2="9.4" y2="8.2" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
           <span class="more-link-text">
-            <span id="lbl-more-story" class="more-link-title">创作手记 · 幕后故事</span>
+            <span id="lbl-more-story" class="more-link-title">创作手记</span>
             <span id="sub-more-story" class="more-link-sub">从课本插图到开源历史地图</span>
-          </span>
-        </a>
-        <a id="lnk-more-about" class="more-pop-link" role="menuitem" href="https://deanchen.me/about/" target="_blank" rel="noopener noreferrer">
-          <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.35"/><polygon points="6.6,6.6 10.9,5.1 9.4,9.4 5.1,10.9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>
-          <span class="more-link-text">
-            <span id="lbl-more-about" class="more-link-title">作者博客 · 更多作品</span>
-            <span id="sub-more-about" class="more-link-sub">deanchen.me</span>
           </span>
         </a>
         <a id="lnk-more-contact" class="more-pop-link" role="menuitem" href="mailto:deancsj@gmail.com?subject=%E6%B1%9F%E5%B1%B1%E6%97%B6%E5%BA%8F%E5%8F%8D%E9%A6%88">
           <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.35"/><polyline points="2.3,4.1 8,8.6 13.7,4.1" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>
           <span class="more-link-text">
-            <span id="lbl-more-contact" class="more-link-title">访客留言 · 史料勘误</span>
-            <span id="sub-more-contact" class="more-link-sub">留言交流 · 纠错与建议反馈</span>
+            <span id="lbl-more-contact" class="more-link-title">留言勘误</span>
+            <span id="sub-more-contact" class="more-link-sub">访客留言 · 纠错与建议反馈</span>
           </span>
         </a>
         <div class="more-pop-divider more-mobile-only" role="separator"></div>
@@ -1313,201 +1330,6 @@
           <li><a href="https://deanchen.me/jiangshan-map/topics/places.html"><strong>江山时序历代地区志与雄关总录（80篇核心名城沿革图志）</strong></a></li>
           <li><a href="https://deanchen.me/jiangshan-map/topics/about.html"><strong>关于江山时序 · 交互玩法指南、快捷操作、数据来源与授权声明</strong></a></li>
           <li><a href="https://deanchen.me/jiangshan-map/topics/about-en.html"><strong>About Jiangshan Atlas · Interactive Guide, Controls &amp; Data Notices</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-anshi.html"><strong>安史之乱历史地图（755—763年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-jingkang.html"><strong>靖康之变历史地图（1125—1142年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-qintongyi.html"><strong>秦灭六国历史地图（前238—前221年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-chuhan.html"><strong>楚汉之争历史地图（前207—前202年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-changzheng.html"><strong>红军长征历史地图（1934—1936年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-taiping.html"><strong>太平天国历史地图（1851—1864年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-jingnan.html"><strong>靖难之役历史地图（1399—1402年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/story-chibi.html"><strong>赤壁之战历史地图（208—209年）双阵营始末沙盘图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/dufu-763.html"><strong>杜甫《闻官军收河南河北》诗中归乡路线（763年 · 唐代宗广德元年）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/sushi-exile.html"><strong>苏轼《自题金山画像》跨年贬谪路线图（1079—1097年 · 北宋）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/wentianxiang-lingdingyang.html"><strong>文天祥《过零丁洋》抗元路线图（1275—1279年 · 南宋末）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/hanyu-languan.html"><strong>韩愈《左迁至蓝关示侄孙湘》历史地图定位（819年 · 唐宪宗元和十四年）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/shuihu-jiangzhou.html"><strong>《水浒传》宋江刺配江州与浔阳楼历史地图（1102年 · 北宋徽宗崇宁年间）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/xinqiji-jingkou.html"><strong>辛弃疾《永遇乐·京口北固亭怀古》天下局势图（1205年 · 南宋宁宗开禧元年）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/battle-changping.html"><strong>长平之战历史地图（前260年 · 战国秦赵决战）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/battle-chibi.html"><strong>赤壁古战场考据与208年三国版图（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/battle-feishui.html"><strong>淝水之战历史地图（383年 · 东晋太元八年）（静态图文考据专题）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/zhanguo.html"><strong>战国历史地图（前403—前221）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/qin.html"><strong>秦历史地图（前221—前202）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/xihan.html"><strong>西汉历史地图（前202—25）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/donghan.html"><strong>东汉历史地图（25—220）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/sanguo.html"><strong>三国历史地图（220—280）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/xijin.html"><strong>西晋历史地图（280—316）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/dongjin.html"><strong>东晋十六国历史地图（317—420）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/nanbei.html"><strong>南北朝历史地图（420—581）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/sui.html"><strong>隋历史地图（581—618）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/tang.html"><strong>唐历史地图（618—907）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/wudai.html"><strong>五代十国历史地图（907—960）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/beisong.html"><strong>北宋历史地图（960—1127）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/nansong.html"><strong>南宋历史地图（1127—1279）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/yuan.html"><strong>元历史地图（1279—1368）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/ming.html"><strong>明历史地图（1368—1644）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/qing.html"><strong>清历史地图（1644—1912）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/roc.html"><strong>中华民国历史地图（1912—1949）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/prc.html"><strong>中华人民共和国历史地图（1949—）疆域政区与古今地名表（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-zhangqian.html"><strong>张骞凿空西域行迹（前138年 — 前126年 · 西汉建元三年至元朔三年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-zhugeliang.html"><strong>诸葛亮出山北伐行迹（207年 — 234年 · 东汉建安十二年至蜀汉建兴十二年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-liuyu.html"><strong>刘裕北伐建宋行迹（404年 — 422年 · 东晋元兴三年至南朝宋永初三年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-xuanzang.html"><strong>玄奘西行求法行迹（627年 — 645年 · 唐贞观元年至贞观十九年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-libai.html"><strong>李白仗剑壮游行迹（701年 — 762年 · 武周长安元年至唐宝应元年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-sushi.html"><strong>苏轼宦海贬谪行迹（1056年 — 1101年 · 北宋嘉祐元年至建中靖国元年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-wangyangming.html"><strong>王阳明知行悟道行迹（1472年 — 1529年 · 明成化八年至嘉靖七年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-dufu.html"><strong>杜甫诗史漂泊行迹（712年 — 770年 · 唐先天元年至大历五年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-huoqubing.html"><strong>霍去病河西漠北奔袭行迹（前123年 — 前117年 · 西汉元朔六年至元狩六年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/journey-xuxiake.html"><strong>徐霞客万里山川考察行迹（1613年 — 1641年 · 明万历四十一年至崇祯十四年）生平行迹与诗词路线图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xian.html"><strong>长安（今西安）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-luoyang.html"><strong>洛阳（河洛帝都）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-beijing.html"><strong>北京（幽州 · 燕京 · 大都）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-nanjing.html"><strong>南京（建康 · 金陵 · 应天）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-kaifeng.html"><strong>开封（大梁 · 汴京）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-chengdu.html"><strong>成都（益州 · 锦官城）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-hangzhou.html"><strong>杭州（钱塘 · 临安）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-jingzhou.html"><strong>荆州（郢都 · 江陵）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-yangzhou.html"><strong>扬州（广陵 · 江都）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xiangyang.html"><strong>襄阳（襄州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-guangzhou.html"><strong>广州（番禺）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-taiyuan.html"><strong>太原（晋阳）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-datong.html"><strong>大同（平城 · 西京）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-wuwei.html"><strong>武威（姑臧 · 凉州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-dunhuang.html"><strong>敦煌（沙州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-changsha.html"><strong>长沙（临湘 · 潭州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-fuzhou.html"><strong>福州（东冶 · 晋安）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-hanzhong.html"><strong>汉中（南郑 · 兴元）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-suzhou.html"><strong>苏州（吴郡 · 平江）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-guilin.html"><strong>桂林（始安 · 静江）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-dali.html"><strong>大理（太和城 · 叶榆）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-lhasa.html"><strong>拉萨（逻些）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-anyang.html"><strong>安阳（殷墟 · 邺城）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-handan.html"><strong>邯郸（赵都 · 广平）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-zhengzhou.html"><strong>郑州（荥阳 · 管城）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xuchang.html"><strong>许昌（许都 · 许州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-shangqiu.html"><strong>商丘（睢阳 · 南京应天府）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-nanyang.html"><strong>南阳（宛城 · 南都）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-jinan.html"><strong>济南（历城 · 齐州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-zibo.html"><strong>淄博（临淄 · 齐都）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-jining.html"><strong>济宁（曲阜鲁都 · 任城）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-tianjin.html"><strong>天津（直沽 · 天津卫）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-baoding.html"><strong>保定（保州 · 直隶首府）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-linfen.html"><strong>临汾（平阳 · 晋州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-yuncheng.html"><strong>运城（安邑 · 蒲坂 · 河东）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-hohhot.html"><strong>呼和浩特（云中 · 归化）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xianyang.html"><strong>咸阳（秦都 · 渭北）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-baoji.html"><strong>宝鸡（陈仓 · 雍城 · 凤翔）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-tianshui.html"><strong>天水（上邽 · 秦州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-yanan.html"><strong>延安（肤施 · 延州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-lanzhou.html"><strong>兰州（金城 · 兰泉）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xining.html"><strong>西宁（西平 · 鄯州 · 青唐）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-yinchuan.html"><strong>银川（兴庆府 · 宁夏）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-zhangye.html"><strong>张掖（甘州 · 删丹）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-jiuquan.html"><strong>酒泉（肃州 · 福禄）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-turpan.html"><strong>吐鲁番（高昌 · 交河 · 西州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-kashgar.html"><strong>喀什（疏勒 · 喀什噶尔）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-urumqi.html"><strong>乌鲁木齐（轮台 · 迪化）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-shanghai.html"><strong>上海（华亭 · 松江）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xuzhou.html"><strong>徐州（彭城 · 武宁）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-shaoxing.html"><strong>绍兴（会稽 · 山阴 · 越州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-ningbo.html"><strong>宁波（明州 · 庆元）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-zhenjiang.html"><strong>镇江（京口 · 润州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-huaian.html"><strong>淮安（淮阴 · 楚州 · 山阳）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-hefei.html"><strong>合肥（庐州 · 合淝）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-huainan.html"><strong>淮南（寿春 · 寿州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-wenzhou.html"><strong>温州（东瓯 · 永嘉）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-huangshan.html"><strong>黄山（新安 · 歙州 · 徽州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-anqing.html"><strong>安庆（皖城 · 舒州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-wuhan.html"><strong>武汉（夏口 · 江夏 · 武昌）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-yueyang.html"><strong>岳阳（巴陵 · 岳州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-yichang.html"><strong>宜昌（夷陵 · 西陵 · 峡州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-nanchang.html"><strong>南昌（豫章 · 洪州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-jiujiang.html"><strong>九江（柴桑 · 浔阳 · 江州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-ganzhou.html"><strong>赣州（南康 · 虔州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-chongqing.html"><strong>重庆（巴郡 · 渝州 · 陪都）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-kunming.html"><strong>昆明（滇池 · 拓东 · 云南府）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-guiyang.html"><strong>贵阳（顺元 · 贵筑）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-zunyi.html"><strong>遵义（播州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-quanzhou.html"><strong>泉州（刺桐港 · 清源）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-xiamen.html"><strong>厦门（嘉禾屿 · 中左所）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-nanning.html"><strong>南宁（邕州）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-haikou.html"><strong>海口（琼州 · 琼山）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-taipei.html"><strong>台北（艋舺 · 台北府）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-tainan.html"><strong>台南（承天府 · 台湾府）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-hongkong.html"><strong>香港（屯门 · 香江）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-shenyang.html"><strong>沈阳（盛京 · 奉天）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-liaoyang.html"><strong>辽阳（襄平 · 东京辽阳府）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-harbin.html"><strong>哈尔滨（金上京会宁 · 阿城）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/place-changchun.html"><strong>长春（黄龙府 · 宽城子）十八朝政区沿革与历代史事地区志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-shangyang.html"><strong>商鞅（？—前338）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-baiqi.html"><strong>白起（？—前257）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-wangjian.html"><strong>王翦（？—？）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yuxi.html"><strong>传国玉玺（前283—936）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-wangben.html"><strong>王贲（？—？）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-qinshihuang.html"><strong>秦始皇（前259—前210）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-liubang.html"><strong>刘邦（前256—前195）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhangliang.html"><strong>张良（？—前186）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-xiangyu.html"><strong>项羽（前232—前202）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-hanxin.html"><strong>韩信（？—前196）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-hanwudi.html"><strong>汉武帝（前156—前87）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-simaqian.html"><strong>司马迁（前145—？）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-wangmang.html"><strong>王莽（前45—23）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-liuxiu.html"><strong>刘秀（前5—57）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-banchao.html"><strong>班超（32—102）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-caocao.html"><strong>曹操（155—220）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-guanyu.html"><strong>关羽（？—220）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-liubei.html"><strong>刘备（161—223）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhangfei.html"><strong>张飞（？—221）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhouyu.html"><strong>周瑜（175—210）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-simayi.html"><strong>司马懿（179—251）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-hanxiandi.html"><strong>汉献帝（181—234）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-sunquan.html"><strong>孙权（182—252）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yanghu.html"><strong>羊祜（221—278）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-duyu.html"><strong>杜预（222—285）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zuti.html"><strong>祖逖（266—321）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-liukun.html"><strong>刘琨（271—318）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-huanwen.html"><strong>桓温（312—373）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-xiaoyan.html"><strong>萧衍（464—549）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-gaohuan.html"><strong>高欢（496—547）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yuwentai.html"><strong>宇文泰（507—556）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yangjian.html"><strong>杨坚（541—604）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yangguang.html"><strong>隋炀帝（569—618）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-lishimin.html"><strong>唐太宗（598—649）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-wuzetian.html"><strong>武则天（624—705）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-tangxuanzong.html"><strong>唐玄宗（685—762）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-gaoshi.html"><strong>高适（704—765）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-baijuyi.html"><strong>白居易（772—846）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-licunxu.html"><strong>李存勖（885—926）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-chairong.html"><strong>柴荣（921—959）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhaokuangyin.html"><strong>赵匡胤（927—976）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-fanzhongyan.html"><strong>范仲淹（989—1052）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-liyuanhao.html"><strong>李元昊（1003—1048）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-simaguang.html"><strong>司马光（1019—1086）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-shenkuo.html"><strong>沈括（1031—1095）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-qingming.html"><strong>清明上河图（1101—今）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yuefei.html"><strong>岳飞（1103—1142）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhaogou.html"><strong>宋高宗（1107—1187）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-xinqiji.html"><strong>辛弃疾（1140—1207）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-genghiskhan.html"><strong>成吉思汗（1162—1227）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-kublaikhan.html"><strong>忽必烈（1215—1294）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-wentianxiang.html"><strong>文天祥（1236—1283）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-marcopolo.html"><strong>马可·波罗（1254—1324）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhuyuanzhang.html"><strong>朱元璋（1328—1398）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-lanyu.html"><strong>蓝玉（？—1393）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhudi.html"><strong>朱棣（1360—1424）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yudayou.html"><strong>俞大猷（1503—1579）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-huzongxian.html"><strong>胡宗宪（1512—1565）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-hairui.html"><strong>海瑞（1514—1587）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zhangjuzheng.html"><strong>张居正（1525—1582）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-qijiguang.html"><strong>戚继光（1528—1588）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-huangtaiji.html"><strong>皇太极（1592—1643）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-lizicheng.html"><strong>李自成（1606—1645）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-kangxi.html"><strong>康熙帝（1654—1722）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-yongzheng.html"><strong>雍正帝（1678—1735）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-qianlong.html"><strong>乾隆帝（1711—1799）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-zuozongtang.html"><strong>左宗棠（1812—1885）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-lihongzhang.html"><strong>李鸿章（1823—1901）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-sunzhongshan.html"><strong>孙中山（1866—1925）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
-          <li><a href="https://deanchen.me/jiangshan-map/topics/person-maozedong.html"><strong>毛泽东（1893—1976）时空轨迹与生平史事图志（静态专题页）</strong></a></li>
         </ul>
       </section>
     </nav>
