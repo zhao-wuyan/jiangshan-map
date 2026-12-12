@@ -1206,7 +1206,7 @@ async function runSearchRuntimeSuite(ctx) {
           const fanyangRes = JSON.parse(mcpLines[2].result.content[0].text);
           assert.strictEqual(fanyangRes.year, 755);
           assert.strictEqual(fanyangRes.resolvedName, '幽州');
-          assert.strictEqual(fanyangRes.polity, '大燕（安禄山）');
+          assert.strictEqual(fanyangRes.polity, '大燕');
           assert(fanyangRes.regions.includes('河北道'), 'inspect_place(755, 范阳) must return 河北道');
           const sushiRes = JSON.parse(mcpLines[3].result.content[0].text);
           assert.strictEqual(
@@ -1392,6 +1392,9 @@ async function runSearchRuntimeSuite(ctx) {
             _getDefaultCamera: () => ({ x: 0, y: 0, w: 1000, h: 700, zoom: 1 }),
             resetCamera: () => {},
             jumpToYear: (y) => { qCtrl.year = y; },
+            _ensureDynastySnapshots: () => Promise.resolve(),
+            _invalidateTypographyLayout: () => {},
+            _syncMobileOverlayState: () => {},
             _rescaleSvgTypography: () => { qCtrl._rescaleQuizChip(1000, 1); },
           });
           qCtrl._initTimelineBands();
@@ -1492,6 +1495,322 @@ async function runSearchRuntimeSuite(ctx) {
               true,
               `#act-share-quiz must hide on stopChallenge (${loc})`
             );
+          }
+
+          // Era Guess Quiz (看图断代) scoring, deck, clue sanitization, lifecycle, and poster tests
+          {
+            const exact = qCtrl._scoreEraGuess(1145, 1141, 1161, false);
+            assert.strictEqual(exact.errYears, 0);
+            assert.strictEqual(exact.pts, 20);
+            const exactHint = qCtrl._scoreEraGuess(1145, 1141, 1161, true);
+            assert.strictEqual(exactHint.pts, 15, 'Paid clue must deduct 5 pts from round score');
+            const zeroClamped = qCtrl._scoreEraGuess(1800, -221, -210, true);
+            assert.strictEqual(zeroClamped.pts, 0, 'Hint penalty must clamp at >= 0');
+            const near = qCtrl._scoreEraGuess(1171, 1141, 1161, false);
+            assert(near.errYears === 10 && near.pts >= 17 && near.pts <= 19, `Unexpected near score: ${JSON.stringify(near)}`);
+
+            const segs = qCtrl._getEraScaleSegments();
+            assert.strictEqual(segs.length, 17, 'Era ruler must expose 17 pre-PRC dynasty bands');
+            assert(!segs.some((s) => s.dynasty.key === 'prc'), 'Era ruler must exclude prc');
+            for (const testY of [-403, -221, 100, 618, 1141, 1644, 1949]) {
+              const pct = qCtrl._eraYearToPct(testY);
+              const rt = qCtrl._eraPctToYear(pct);
+              assert(Math.abs(rt - testY) <= 1, `Piecewise scale roundtrip drifted at ${testY}: got ${rt}`);
+            }
+
+            for (const loc of ['zh', 'zh-tw', 'en']) {
+              qCtrl.locale = loc;
+              qCtrl.year = 755;
+              qCtrl.dynastyIdx = dynasties.findIndex((d) => d.key === 'tang');
+              qCtrl.startChallenge({ variant: 'locate' });
+              const savedPreView = qCtrl._preChallengeView;
+              assert(savedPreView && savedPreView.year === 755, `Locate start must record _preChallengeView (${loc})`);
+
+              qCtrl.startChallenge({ variant: 'era', preferCurrentDynasty: true });
+              assert(
+                qCtrl.challenge &&
+                  qCtrl.challenge.variant === 'era' &&
+                  qCtrl.challenge.deck.length === 5,
+                `Era deck failed for ${loc}`
+              );
+              assert.strictEqual(
+                qCtrl._preChallengeView,
+                savedPreView,
+                `Switching from locate to era tab must preserve original _preChallengeView (${loc})`
+              );
+              assert.strictEqual(
+                qCtrl.challenge.deck[0].dynasty.key,
+                'tang',
+                `preferCurrentDynasty must put Tang first (${loc})`
+              );
+              const dynKeys = new Set(qCtrl.challenge.deck.map((r) => r.dynasty.key));
+              assert.strictEqual(dynKeys.size, 5, `Era deck must span 5 distinct dynasties (${loc})`);
+              assert(!dynKeys.has('prc'), `Era deck must exclude prc (${loc})`);
+
+              for (const rd of qCtrl.challenge.deck) {
+                const clue = qCtrl._buildEraClueText(rd);
+                assert(clue && clue.length >= 6, `Clue empty for ${rd.dynasty.key} (${loc})`);
+                assert(
+                  !/(?:公元前?\d+|\b\d{3,4}\s*(?:BCE|CE)\b|\d{2,4}年|前\d{2,4})/i.test(clue),
+                  `Era clue leaked explicit year in ${loc}: ${clue}`
+                );
+              }
+
+              // All 228 pre-PRC phases must sanitize cleanly in zh & en
+              for (const d of qCtrl.dynasties) {
+                if (!d || d.key === 'prc') continue;
+                const phases = d.phases || [];
+                for (let pi = 0; pi < phases.length; pi++) {
+                  const sy = pi === 0 ? d.fromYear : phases[pi - 1].until;
+                  const ey = Math.min(d.toYear, phases[pi].until - 1);
+                  const ms = qCtrl._pickEraMilestone(d, sy, ey);
+                  const clue = qCtrl._buildEraClueText({
+                    dynasty: d,
+                    phase: phases[pi],
+                    phaseIdx: pi,
+                    startYear: sy,
+                    endYear: ey,
+                    milestone: ms,
+                  });
+                  assert(clue && clue.length >= 6, `Empty clue ${d.key}[${pi}] (${loc})`);
+                  assert(
+                    !/前\d{2,4}|\b\d{3,4}\s*(?:BCE|CE)\b|当朝朝|Seven the realm|(?<!\d),\s*000/i.test(
+                      clue
+                    ),
+                    `Corrupt or leaky clue ${d.key}[${pi}] (${loc}): ${clue}`
+                  );
+                }
+              }
+
+              // Shifting year must update needle cleanly without rebuilding the whole dock DOM
+              let fullDockRenders = 0;
+              const origRenderEraDock = qCtrl._renderEraDock.bind(qCtrl);
+              let needleUpdates = 0;
+              const origNeedleOnly = qCtrl._updateEraDockNeedleOnly.bind(qCtrl);
+              qCtrl._renderEraDock = () => {
+                fullDockRenders++;
+                return origRenderEraDock();
+              };
+              qCtrl._updateEraDockNeedleOnly = () => {
+                needleUpdates++;
+                return origNeedleOnly();
+              };
+              qCtrl._shiftEraGuessYear(10);
+              assert.strictEqual(
+                fullDockRenders,
+                0,
+                `_shiftEraGuessYear must not trigger full _renderEraDock rebuild (${loc})`
+              );
+              assert.strictEqual(
+                needleUpdates,
+                1,
+                `_shiftEraGuessYear must update needle incrementally (${loc})`
+              );
+              qCtrl._renderEraDock = origRenderEraDock;
+              qCtrl._updateEraDockNeedleOnly = origNeedleOnly;
+
+              if (loc === 'zh') {
+                assert(
+                  indexHtml.includes('id="quiz-popover"') &&
+                    indexHtml.includes('id="act-quiz-locate"') &&
+                    indexHtml.includes('id="act-quiz-era"') &&
+                    indexHtml.includes('id="challenge-mode-title"') &&
+                    !indexHtml.includes('id="challenge-mode-tabs"') &&
+                    !indexHtml.includes('id="tab-quiz-locate"') &&
+                    !indexHtml.includes('id="tab-quiz-era"'),
+                  'index.html must expose #quiz-popover and static #challenge-mode-title without dual card tabs'
+                );
+                const styleCss = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+                assert(
+                  styleCss.includes('.quiz-popover {') &&
+                    styleCss.includes('.is-era-challenge:not(.is-challenge-answered) .polity-shape:not(.neighbor):nth-of-type(6n+1)') &&
+                    styleCss.includes('#viewport-frame.is-era-challenge[data-era-shift="1"]') &&
+                    styleCss.includes('touch-action: none;'),
+                  'css/style.css must style .quiz-popover, rotated blind-map palette, and touch-action: none'
+                );
+                assert(
+                  /^[0-5]$/.test(String(getQuizEl('viewport-frame').dataset.eraShift || '')),
+                  'presentEraRound must assign viewport-frame.dataset.eraShift in 0..5'
+                );
+                assert.strictEqual(
+                  getQuizEl('challenge-mode-title').textContent,
+                  '看图断代',
+                  'Era challenge must update #challenge-mode-title'
+                );
+
+                // Verify wheel nudge and vertical-pull precision scrubbing on #era-ruler-track
+                const dockEl = getQuizEl('era-quiz-dock');
+                const trackListeners = new Map();
+                const mobBubbleStub = makeQuizEl('div');
+                const floatBubbleStub = makeQuizEl('div');
+                const trackStub = makeQuizEl('div');
+                trackStub.getBoundingClientRect = () => ({ left: 100, top: 700, width: 400, height: 34 });
+                trackStub.addEventListener = (type, fn) => trackListeners.set(type, fn);
+                const origDockQS = dockEl.querySelector;
+                dockEl.querySelector = (sel) => {
+                  if (sel === '#era-ruler-track') return trackStub;
+                  if (sel === '.era-mobile-bubble') return mobBubbleStub;
+                  if (sel === '.era-float-bubble') return floatBubbleStub;
+                  return null;
+                };
+                qCtrl._renderEraDock();
+                const wheelFn = trackListeners.get('wheel');
+                assert.strictEqual(typeof wheelFn, 'function', 'Era ruler must bind wheel nudge handler');
+                let prevented = false;
+                let stopped = false;
+                const baseYr = qCtrl.challenge.guessYear;
+                wheelFn({
+                  deltaY: 30,
+                  deltaX: 0,
+                  shiftKey: false,
+                  preventDefault: () => { prevented = true; },
+                  stopPropagation: () => { stopped = true; },
+                });
+                assert(prevented && stopped, 'Era ruler wheel handler must block map zoom');
+                assert.strictEqual(qCtrl.challenge.guessYear, baseYr + 5, 'Wheel down must nudge +5 years');
+                wheelFn({
+                  deltaY: -30,
+                  deltaX: 0,
+                  shiftKey: true,
+                  preventDefault: () => {},
+                  stopPropagation: () => {},
+                });
+                assert.strictEqual(qCtrl.challenge.guessYear, baseYr + 4, 'Shift+Wheel up must nudge -1 year');
+
+                const pDown = trackListeners.get('pointerdown');
+                const pMove = trackListeners.get('pointermove');
+                const pUp = trackListeners.get('pointerup');
+                pDown({ clientX: 300, clientY: 715, cancelable: true, pointerId: 1, preventDefault: () => {} });
+                const directStartYr = qCtrl.challenge.guessYear;
+                const directAt340 = qCtrl._eraPctToYear(((340 - 100) / 400) * 100);
+                // Pull 45px above track top (fine 1/4x scrubbing) while moving +40px horizontally
+                pMove({ clientX: 340, clientY: 655 });
+                const fineYr = qCtrl.challenge.guessYear;
+                assert.strictEqual(trackStub.dataset.precision, 'fine', 'Pulling 45px up must enter fine scrubbing tier');
+                assert(
+                  fineYr > directStartYr && fineYr < directAt340,
+                  `Fine scrubbing must move slower than direct 1:1 (start=${directStartYr}, fine=${fineYr}, direct340=${directAt340})`
+                );
+                assert(mobBubbleStub.textContent.includes('精调'), 'Mobile bubble must show precision tag');
+                pUp();
+                assert.strictEqual(trackStub.dataset.precision, undefined, 'pointerup must clear precision dataset');
+                assert.strictEqual(qCtrl.challenge._precisionTier, 0, 'pointerup must clear _precisionTier');
+                dockEl.querySelector = origDockQS;
+              }
+
+              assert.strictEqual(
+                getQuizEl('viewport-frame').classList.contains('is-era-challenge'),
+                true,
+                `#viewport-frame must carry is-era-challenge (${loc})`
+              );
+              assert.strictEqual(
+                getQuizEl('scrubber-dock').classList.contains('is-era-hidden'),
+                true,
+                `#scrubber-dock must hide during Era Quiz (${loc})`
+              );
+              assert.strictEqual(
+                getQuizEl('era-quiz-dock').classList.contains('is-hidden'),
+                false,
+                `#era-quiz-dock must show during Era Quiz (${loc})`
+              );
+
+              qCtrl._revealEraHint();
+              assert.strictEqual(qCtrl.challenge.hintUsed, true, `Hint flag not set (${loc})`);
+              assert.strictEqual(
+                getQuizEl('challenge-era-hint-box').classList.contains('is-hidden'),
+                false,
+                `Hint box must show after clicking hint (${loc})`
+              );
+
+              qCtrl.challenge.guessYear = qCtrl.challenge.deck[0].focusYear;
+              qCtrl._evaluateEraGuess();
+              assert.strictEqual(qCtrl.challenge.answered, true);
+              assert.strictEqual(qCtrl.challenge.lastPts, 15, `Exact hit with hint must score 15 (${loc})`);
+              assert.strictEqual(
+                getQuizEl('viewport-frame').classList.contains('is-challenge-answered'),
+                true,
+                `Reveal must add is-challenge-answered (${loc})`
+              );
+
+              qCtrl._finishEraChallenge();
+              assert.strictEqual(qCtrl.challenge.finished, true);
+              assert.strictEqual(
+                getQuizEl('era-quiz-dock').classList.contains('is-hidden'),
+                true,
+                `#era-quiz-dock must hide on finish (${loc})`
+              );
+              assert.strictEqual(
+                getQuizEl('challenge-era-recap').classList.contains('is-hidden'),
+                false,
+                `#challenge-era-recap must show on finish (${loc})`
+              );
+
+              const eraPosterData = sandbox.window.JiangshanQuizPoster.buildPosterData(qCtrl);
+              assert.strictEqual(eraPosterData.variant, 'era');
+              assert.strictEqual(eraPosterData.total, 15);
+              assert.strictEqual(eraPosterData.items.length, 1);
+              assert.strictEqual(
+                eraPosterData.sealText,
+                qCtrl._zh('国子监生'),
+                `Era poster must use Ming Hanlin seal system (${loc})`
+              );
+
+              // Verify recap pill click clears _preChallengeView and calls stopChallenge(false) before jumpToYear
+              {
+                const pillStub = { dataset: { year: String(qCtrl.challenge.deck[0].focusYear) }, onclick: null };
+                const recapEl = getQuizEl('challenge-era-recap');
+                recapEl.querySelectorAll = () => [pillStub];
+                qCtrl._finishEraChallenge();
+                assert.strictEqual(typeof pillStub.onclick, 'function', `Recap pill must bind onclick (${loc})`);
+                let stopArg = 'unset';
+                let jumpedYr = null;
+                const origStop = qCtrl.stopChallenge.bind(qCtrl);
+                const origJump = qCtrl.jumpToYear.bind(qCtrl);
+                qCtrl.stopChallenge = (keep) => {
+                  stopArg = keep;
+                  return origStop(keep);
+                };
+                qCtrl.jumpToYear = (y) => {
+                  jumpedYr = y;
+                  return origJump(y);
+                };
+                qCtrl._preChallengeView = { year: -221, camera: { x: 0, y: 0, w: 1000, h: 700, zoom: 1 } };
+                pillStub.onclick();
+                assert.strictEqual(qCtrl._preChallengeView, null, `Recap pill must clear _preChallengeView (${loc})`);
+                assert.strictEqual(stopArg, false, `Recap pill must call stopChallenge(false) (${loc})`);
+                assert.strictEqual(
+                  jumpedYr,
+                  qCtrl.year,
+                  `Recap pill jumpToYear must land on round focusYear (${loc})`
+                );
+                qCtrl.stopChallenge = origStop;
+                qCtrl.jumpToYear = origJump;
+                delete recapEl.querySelectorAll;
+              }
+
+              qCtrl.stopChallenge();
+              assert.strictEqual(qCtrl.challenge, null);
+              assert.strictEqual(
+                getQuizEl('viewport-frame').dataset.eraShift,
+                undefined,
+                `stopChallenge must clear dataset.eraShift (${loc})`
+              );
+              assert.strictEqual(
+                getQuizEl('viewport-frame').classList.contains('is-era-challenge'),
+                false,
+                `stopChallenge must clear is-era-challenge (${loc})`
+              );
+              assert.strictEqual(
+                getQuizEl('scrubber-dock').classList.contains('is-era-hidden'),
+                false,
+                `stopChallenge must restore #scrubber-dock (${loc})`
+              );
+              assert.strictEqual(
+                getQuizEl('era-quiz-dock').classList.contains('is-hidden'),
+                true,
+                `stopChallenge must hide #era-quiz-dock (${loc})`
+              );
+            }
           }
           // Verify smooth intermediate distance scoring (~140 km -> 17..19 pts; >750 km -> 0 pts)
           qCtrl.locale = 'zh';
@@ -2188,6 +2507,46 @@ async function runSearchRuntimeSuite(ctx) {
             ),
           'Jurchen Jin polity events must exclude Li Qingzhao epigraphy false positive'
         );
+        const evText = (e) => (e.milestone && e.milestone.headline) || (e.landmark && e.landmark.zh) || '';
+        const dashunEvs = ctrl._polityEvents(ctrl._resolvePolity('大顺', 1644));
+        assert(
+          dashunEvs.length >= 5 && !dashunEvs.some((e) => evText(e).includes('建元大顺')),
+          'Dashun polity events must exclude Zhang Xianzhong reign-era false positive'
+        );
+        const nxnEvs = ctrl._polityEvents(ctrl._resolvePolity('南匈奴', 100));
+        assert(
+          nxnEvs.length >= 3 && !nxnEvs.some((e) => /诛大将军窦宪|班超/.test(evText(e))),
+          'Southern Xiongnu polity events must exclude Ban Chao and Dou Xian purge false positives'
+        );
+        const cjEvs = ctrl._polityEvents(ctrl._resolvePolity('成家', 30));
+        assert(
+          cjEvs.length >= 3 && !cjEvs.some((e) => evText(e).includes('刘永')),
+          'Chengjia polity events must exclude Wu Han campaign against Liu Yong'
+        );
+        const mkEvs = ctrl._polityEvents(ctrl._resolvePolity('伪满洲国', 1932));
+        assert(
+          mkEvs.length >= 3 &&
+            mkEvs.some((e) => evText(e).includes('江桥抗战')) &&
+            !mkEvs.some((e) => evText(e).includes('收回台湾')),
+          'Manchukuo polity events must include Jiangqiao and exclude Taiwan retrocession'
+        );
+        const whwEvs = ctrl._polityEvents(ctrl._resolvePolity('威海卫（英租）', 1900));
+        assert(
+          whwEvs.length >= 1 && !whwEvs.some((e) => evText(e).includes('戊戌六君子')),
+          'Weihaiwei lease events must exclude Wuxu Six Martyrs false positive'
+        );
+        if (sandbox.window.ZH_HANT_CONV) {
+          assert.strictEqual(
+            sandbox.window.ZH_HANT_CONV.toHant('东察合台'),
+            '東察合台',
+            'ZH_HANT_CONV must preserve 察合台 in 東察合台'
+          );
+          assert.strictEqual(
+            sandbox.window.ZH_HANT_CONV.toHant('清 · 被占地区'),
+            '清 · 被佔地區',
+            'ZH_HANT_CONV must convert 被占 to 被佔'
+          );
+        }
         const dynByKey = (k) => ctrl.dynasties.find((d) => d.key === k);
         for (const [title, dk, expMain] of [
           ['唐', 'tang', true],
@@ -2198,7 +2557,7 @@ async function runSearchRuntimeSuite(ctx) {
           ['中华民国', 'roc', true],
           ['唐（李渊）', 'sui', false],
           ['汉（刘邦）', 'qin', false],
-          ['更始（汉）', 'xihan', false],
+          ['更始', 'xihan', false],
           ['南汉', 'beisong', false],
           ['魏', 'sanguo', false],
         ]) {
@@ -2306,6 +2665,104 @@ async function runSearchRuntimeSuite(ctx) {
           assert(ctrl._dismissTopOverlay() === true && !ctrl.activePolity, 'Escape must exit a regime profile');
           ctrl.openPolity('宋');
           assert(ctrl._dismissTopOverlay() === true && !ctrl.eraFocus, 'Escape must clear the era-regime focus');
+          // Role-aware fallback copy and ruler-row labels
+          assert(polEls.get('polity-extra').innerHTML.includes('>帝系<') || (ctrl.openPolityByKey('nantang') && polEls.get('polity-extra').innerHTML.includes('>帝系<')), 'Imperial dynasty must use 帝系 label');
+          ctrl.openPolityByKey('manchukuo');
+          assert(polEls.get('polity-extra').innerHTML.includes('>统治<'), 'Occupation regime manchukuo must use 统治 label');
+          ctrl.openPolityByKey('anxi_duhufu');
+          assert(polEls.get('polity-extra').innerHTML.includes('>历任<'), 'Protectorate anxi_duhufu must use 历任 label');
+          ctrl.openPolityByKey('beiyang_zhixi');
+          assert(polEls.get('polity-extra').innerHTML.includes('>主政<'), 'Warlord clique beiyang_zhixi must use 主政 label');
+          ctrl.jumpToYear(1900);
+          ctrl.openPolity('威海卫（英租）');
+          assert(
+            polEls.get('dynasty-seat').textContent.includes('近代租借地') &&
+              !polEls.get('dynasty-seat').textContent.includes('并立政权'),
+            `Weihaiwei must render leased territory copy, got ${polEls.get('dynasty-seat').textContent}`
+          );
+          ctrl.openPolity('台湾（日占）');
+          assert(
+            polEls.get('dynasty-seat').textContent.includes('被占地区'),
+            `Japanese-occupied Taiwan must render occupied territory copy, got ${polEls.get('dynasty-seat').textContent}`
+          );
+          ctrl.jumpToYear(1730);
+          ctrl.openPolity('西藏（驻藏大臣）');
+          assert(
+            polEls.get('dynasty-seat').textContent.includes('边疆辖区') &&
+              !polEls.get('dynasty-seat').textContent.includes('并立政权'),
+            `Qing Tibet Amban must render frontier jurisdiction copy, got ${polEls.get('dynasty-seat').textContent}`
+          );
+          ctrl.jumpToYear(1915);
+          ctrl.openPolity('外蒙古（自治）');
+          assert(
+            polEls.get('dynasty-seat').textContent.includes('边疆自治地区'),
+            `Outer Mongolia must render autonomous frontier copy, got ${polEls.get('dynasty-seat').textContent}`
+          );
+          // P2 regressions: zhangchu/xichu split, mingzheng rulers, title slashes/commas, EN dict, uncuratedExtraKws cleanup
+          const zcProf = loreData.POLITY_PROFILES.find((p) => p.key === 'zhangchu');
+          const xcProf = loreData.POLITY_PROFILES.find((p) => p.key === 'xichu');
+          assert(
+            zcProf && zcProf.from === -209 && zcProf.to === -206 && zcProf.titles.includes('楚（张楚 · 怀王）'),
+            'zhangchu profile must cover -209..-206 and own Chu (Zhangchu / King Huai) titles'
+          );
+          assert(
+            xcProf && xcProf.from === -206 && xcProf.to === -202 && !xcProf.matchFrom && xcProf.titles.length === 1 && xcProf.titles[0] === '西楚',
+            'xichu profile must cover -206..-202 without overlapping -209 Zhangchu stage'
+          );
+          const zcEvents = ctrl._polityEvents(zcProf);
+          const xcEvents = ctrl._polityEvents(xcProf);
+          const evPayloadText = (e) => JSON.stringify(e.milestone || e.landmark || {});
+          assert(
+            zcEvents.length >= 3 && zcEvents.some((e) => e.year === -209 && /大泽乡|陈胜/.test(evPayloadText(e))),
+            `zhangchu must collect >=3 events including 209 BCE Dazexiang/Chen Sheng, got ${zcEvents.length}`
+          );
+          assert(
+            ctrl._polityStages(zcProf).length === 2,
+            'zhangchu must span 2 map stages (s_qin_c and s_qin_d)'
+          );
+          assert(
+            xcEvents.length >= 3 && !xcEvents.some((e) => e.year === -209),
+            `xichu must collect >=3 events without -209 Zhangchu leakage, got ${xcEvents.length}`
+          );
+          const mzSummary = loreData.POLITY_SUMMARIES && loreData.POLITY_SUMMARIES.mingzheng;
+          assert(
+            mzSummary && mzSummary.rulersZh.includes('延平王郑经') && !mzSummary.rulersZh.includes('潮王郑经'),
+            'mingzheng rulersZh must use inherited title 延平王郑经 rather than 潮王郑经'
+          );
+          for (const [sid, snap] of Object.entries(snapshots)) {
+            for (const pol of snap.polities || []) {
+              assert(
+                !/[\/、]/.test(pol.title || ''),
+                `Polity title "${pol.title}" in ${sid} must not contain / or 、`
+              );
+            }
+          }
+          assert(
+            snapshots.s_roc_w3.polities.some((p) => p.title === '外蒙古（自治 · 苏控）') &&
+              snapshots.s_sui_c.polities.some((p) => p.title === '西海等四郡'),
+            's_roc_w3 must use 外蒙古（自治 · 苏控） and s_sui_c must use 西海等四郡'
+          );
+          assert(
+            enLocale.dict['外蒙古（自治 · 苏控）'] &&
+              enLocale.dict['西海等四郡'] &&
+              (enLocale.dict['西域都护（伊吾 · 南道）'] || '').includes('Yiwu'),
+            'EN dict must cover 外蒙古（自治 · 苏控）, 西海等四郡, and Yiwu in 西域都护（伊吾 · 南道）'
+          );
+          for (const [title, yr, forbiddenRegex] of [
+            ['吴（杜伏威）', 620, /李渊|瓦岗/],
+            ['秦（薛举）', 618, /李渊|大兴/],
+            ['凉（李轨）', 618, /李渊/],
+            ['晋系（阎锡山）', 1925, /直皖战争|直奉战争/],
+            ['新疆（杨增新）', 1925, /北伐/],
+            ['川滇黔军阀（刘湘 · 唐继尧）', 1925, /北伐/],
+          ]) {
+            const uEvs = ctrl._polityEvents(ctrl._resolvePolity(title, yr));
+            assert(
+              !uEvs.some((e) => forbiddenRegex.test(evPayloadText(e))),
+              `Uncurated polity ${title} must not leak unrelated events matching ${forbiddenRegex}`
+            );
+          }
+          ctrl.closePolity();
         } finally {
           for (const [k, v] of Object.entries(polSaved)) ctrl[k] = v;
           sandbox.document = polDocSaved;
@@ -3352,7 +3809,7 @@ async function runSearchRuntimeSuite(ctx) {
             else if (sk === 's_ming_b' || sk === 's_ming_1616') expPol = '东番';
             else if (lateMingDutchSet.has(sk) || qingDutchSet.has(sk)) expPol = '台湾（荷占）';
             else if (qingMingZhengSet.has(sk)) {
-              expPol = '南明（明郑）';
+              expPol = '明郑';
               expPref = ['承天府（东宁）'];
             } else if (qingRuleSet.has(sk)) {
               expPol = '清';
@@ -3372,12 +3829,12 @@ async function runSearchRuntimeSuite(ctx) {
 
         const dutchPol1630 = ctrl._resolvePolity('台湾（荷占）', 1630);
         const dutchPol1650 = ctrl._resolvePolity('台湾（荷占）', 1650);
-        const mzPol1670 = ctrl._resolvePolity('南明（明郑）', 1670);
+        const mzPol1670 = ctrl._resolvePolity('明郑', 1670);
         assert(
           dutchPol1630 && dutchPol1630.key === 'taiwan_dutch' &&
           dutchPol1650 && dutchPol1650.key === 'taiwan_dutch' &&
           mzPol1670 && mzPol1670.key === 'mingzheng',
-          'Expected polity encyclopedia profiles to resolve 台湾（荷占） (1630/1650) and 南明（明郑） (1670)'
+          'Expected polity encyclopedia profiles to resolve 台湾（荷占） (1630/1650) and 明郑 (1670)'
         );
 
         ctrl._searchIndex = null;
@@ -3403,7 +3860,7 @@ async function runSearchRuntimeSuite(ctx) {
           [1603, '东番', null, 'Dongfan', '東番'],
           [1630, '台湾（荷占）', null, 'Taiwan (Dutch-ruled)', '臺灣（荷佔）'],
           [1650, '台湾（荷占）', null, 'Taiwan (Dutch-ruled)', '臺灣（荷佔）'],
-          [1670, '南明（明郑）', '承天府（东宁）(府)', 'Southern Ming (Koxinga / Tungning)', '南明（明鄭）'],
+          [1670, '明郑', '承天府（东宁）(府)', 'Ming Zheng (Tungning)', '明鄭'],
           [1750, '清', '台湾府', 'Qing', '清'],
           [1900, '台湾（日占）', null, 'Taiwan (Japanese-occupied)', '臺灣（日佔）'],
           [1920, '台湾（日占）', null, 'Taiwan (Japanese-occupied)', '臺灣（日佔）'],
@@ -3441,9 +3898,9 @@ async function runSearchRuntimeSuite(ctx) {
     const m1912 = rocDyn && rocDyn.milestones.find((m) => m.year === 1912);
     assert(m1912 && m1912.headline.includes('清帝溥仪退位'), 'roc:1912 milestone must include Qing abdication');
 
-    const gs23 = snapshots.s_xihan_e.polities.find((p) => p.title === '更始（汉）');
+    const gs23 = snapshots.s_xihan_e.polities.find((p) => p.title === '更始');
     const lx23 = snapshots.s_xihan_e.polities.find((p) => p.title === '刘秀');
-    assert(gs23.shape.coordinates.length <= 6, 's_xihan_e 更始（汉） must keep its mainland dissolved (no extra seam pieces)');
+    assert(gs23.shape.coordinates.length <= 6, 's_xihan_e 更始 must keep its mainland dissolved (no extra seam pieces)');
     assert.strictEqual(lx23.shape.type, 'Polygon', 's_xihan_e 刘秀 must be a single dissolved Polygon');
 
     for (const sid of ['s_tang_d2', 's_wudai_a', 's_wudai_b1', 's_wudai_b', 's_wudai_b2', 's_wudai_c0']) {
@@ -3458,8 +3915,8 @@ async function runSearchRuntimeSuite(ctx) {
         `${sid} must include 安南`
       );
     }
-    const chuA = snapshots.s_wudai_a.polities.find((p) => p.title === '楚（马楚）');
-    assert.strictEqual(chuA.shape.type, 'Polygon', 's_wudai_a 楚（马楚） must be a single dissolved Polygon');
+    const chuA = snapshots.s_wudai_a.polities.find((p) => p.title === '马楚');
+    assert.strictEqual(chuA.shape.type, 'Polygon', 's_wudai_a 马楚 must be a single dissolved Polygon');
 
     for (const [sid, title, maxPieces] of [
       ['s_yuan_b', '元', 3],
@@ -3472,7 +3929,7 @@ async function runSearchRuntimeSuite(ctx) {
       ['s_sui_d', '魏（李密）', 1],
       ['s_tang_0', '梁（萧铣）', 3],
       ['s_tang_0', '吴（杜伏威）', 2],
-      ['s_tang_d1', '大齐（黄巢）', 2],
+      ['s_tang_d1', '大齐', 2],
     ]) {
       const pol = snapshots[sid].polities.find((p) => p.title === title);
       assert(pol && pol.shape, `${sid} ${title} must exist`);
@@ -3504,13 +3961,13 @@ async function runSearchRuntimeSuite(ctx) {
     assert(
       snapshots.s_qin_c.polities.some((p) => p.title === '秦') &&
         snapshots.s_qin_c.polities.some((p) => p.title === '楚（张楚 · 怀王）') &&
-        !snapshots.s_qin_c.polities.some((p) => p.title === '南越（赵佗）'),
+        !snapshots.s_qin_c.polities.some((p) => p.title === '南越'),
       's_qin_c (-209..-208 BCE) must show Qin (holding Lingnan) and restored Chu/Six Kingdoms before Zhao Tuo secedes'
     );
     assert(
       snapshots.s_qin_d.polities.some((p) => p.title === '秦') &&
         snapshots.s_qin_d.polities.some((p) => p.title === '楚（怀王 · 项羽）') &&
-        snapshots.s_qin_d.polities.some((p) => p.title === '南越（赵佗）'),
+        snapshots.s_qin_d.polities.some((p) => p.title === '南越'),
       's_qin_d (-207 BCE) must show Qin, Chu (King Huai & Xiang Yu), and Zhao Tuo Nanyue in Lingnan'
     );
 
@@ -4003,7 +4460,6 @@ async function runSearchRuntimeSuite(ctx) {
           );
           ctrl.activePerson = { profiles: [ctrl._resolvePersonProfile('libai')] };
           const sug = ctrl._getCompareSuggestions(3);
-          ctrl.activePerson = prevPerson;
           assert(
             sug.length === 3 &&
               new Set(sug.map((s) => s.personProfile?.key)).size === 3 &&
@@ -4011,6 +4467,77 @@ async function runSearchRuntimeSuite(ctx) {
               sug.every((s) => s.kind === 'person' && s.personProfile?.key && s.personProfile.key !== 'libai' && !s.personProfile.isStory && !s.personProfile.isRelic),
             'Compare suggestions must return 3 distinct eligible person candidates excluding the active person'
           );
+          const prevCompare = ctrl._personCompare;
+          const suggest = (anchor, stopYear, selected = []) => {
+            const keys = [anchor, ...selected];
+            ctrl.activePerson = { profiles: keys.map((key) => ctrl._resolvePersonProfile(key)) };
+            ctrl._personCompare = { keys: new Set(keys), stopYear };
+            return ctrl._getCompareSuggestions().map((item) => item.personProfile);
+          };
+          try {
+            const huangzhou = suggest('sushi', 1080);
+            const changzhou = suggest('sushi', 1101);
+            assert.strictEqual(huangzhou.map((p) => p.key).join(','), 'shenkuo,simaguang,xuxiake',
+              'Huangzhou recommendations should prioritize 1080 candidates and retain a cross-era choice');
+            assert.strictEqual(changzhou.map((p) => p.key).join(','), 'liqingzhao,songhuizong,xuxiake',
+              'A different selected stop should use its own year');
+            assert(!suggest('sushi', 1080, ['shenkuo']).some((p) => p.key === 'shenkuo'));
+            const bce = suggest('liubang', -206);
+            assert.strictEqual(bce[0].key, 'xiangyu',
+              'Han Xin’s placeholder birth date should not outrank a documented BCE lifespan');
+            const lateQing = suggest('cixi', 1900);
+            assert(lateQing.some((p) => p.dynastyKey === 'qing'), 'Historical recommendations include Qing figures');
+            assert(lateQing.every((p) => p.dynastyKey !== 'roc' && p.dynastyKey !== 'prc'),
+              'The historical-stop ranking does not suggest figures from later eras');
+            assert.strictEqual(suggest('sunzhongshan', 1912).map((p) => p.key).join(','),
+              suggest('sunzhongshan').map((p) => p.key).join(','),
+              'Post-Qing routes keep the existing overview ranking');
+            assert(results('孙中山').some((item) => item.personProfile?.key === 'sunzhongshan'),
+              'The era cutoff does not suppress existing people in typed compare search');
+
+            const session = ctrl._personCompare;
+            const input = { value: '' };
+            let renders = 0;
+            let hidden = false;
+            let interacting = false;
+            const chip = {};
+            const list = {
+              classList: { contains: () => hidden },
+              contains: (target) => target === chip,
+              matches: () => interacting,
+            };
+            const refreshCtrl = Object.assign(Object.create(ControllerClass.prototype), {
+              _personCompare: session,
+              _id: (id) => id === 'inp-map-search' ? input : list,
+              _renderQuickSearchDropdown: () => renders++,
+            });
+            const prevDocument = sandbox.document;
+            try {
+              sandbox.document = { activeElement: input };
+              refreshCtrl._refreshCompareSuggestions(session);
+              refreshCtrl._refreshCompareSuggestions({ ...session });
+              input.value = '李';
+              refreshCtrl._refreshCompareSuggestions(session);
+              input.value = '';
+              sandbox.document.activeElement = chip;
+              refreshCtrl._refreshCompareSuggestions(session);
+              sandbox.document.activeElement = input;
+              interacting = true;
+              refreshCtrl._refreshCompareSuggestions(session);
+              interacting = false;
+              hidden = true;
+              refreshCtrl._refreshCompareSuggestions(session);
+              hidden = false;
+              refreshCtrl._personCompare = null;
+              refreshCtrl._refreshCompareSuggestions(session);
+              assert.strictEqual(renders, 1, 'Late lore refresh must not disrupt typing, focus, or a closed picker');
+            } finally {
+              sandbox.document = prevDocument;
+            }
+          } finally {
+            ctrl.activePerson = prevPerson;
+            ctrl._personCompare = prevCompare;
+          }
         }
       }
 
@@ -4881,7 +5408,7 @@ async function runSearchRuntimeSuite(ctx) {
         `atlas_track.js hooks a controller method that no longer exists: ${method}`
       );
     }
-    const ctrlSrc = ['app.js', 'atlas_person.js', 'atlas_genealogy.js', 'atlas_quiz.js']
+    const ctrlSrc = ['app.js', 'atlas_person.js', 'atlas_genealogy.js', 'atlas_quiz.js', 'atlas_quiz_era.js']
       .map((f) => fs.readFileSync(path.join(JS_DIR, f), 'utf8'))
       .join('\n');
     for (const needle of [
@@ -4932,15 +5459,32 @@ async function runSearchRuntimeSuite(ctx) {
     // The quiz bundle is lazy: its methods reach the prototype long after the hooks are set up,
     // and until then the app relies on `typeof this.startChallenge` being 'undefined'.
     assert.strictEqual(typeof app.startChallenge, 'undefined', 'A hook must not make an unloaded lazy method look present');
-    t.FakeApp.prototype.startChallenge = function () {
-      this.challenge = { finished: false };
+    assert.strictEqual(typeof app.startEraChallenge, 'undefined', 'A hook must not make unloaded startEraChallenge look present');
+    assert.strictEqual(typeof app._finishEraChallenge, 'undefined', 'A hook must not make unloaded _finishEraChallenge look present');
+    t.FakeApp.prototype.startChallenge = function (opts = {}) {
+      if (opts && opts.variant === 'era') {
+        this.startEraChallenge(opts);
+        return;
+      }
+      this.challenge = { variant: 'locate', finished: false };
     };
     t.FakeApp.prototype._finishChallenge = function () {
+      this.challenge.finished = true;
+    };
+    t.FakeApp.prototype.startEraChallenge = function () {
+      this.challenge = { variant: 'era', finished: false };
+    };
+    t.FakeApp.prototype._finishEraChallenge = function () {
       this.challenge.finished = true;
     };
     app.startChallenge();
     app._finishChallenge();
     app._finishChallenge();
+    app.startChallenge({ variant: 'era' });
+    app._finishEraChallenge();
+    app._finishEraChallenge();
+    app.startEraChallenge();
+    app._finishEraChallenge();
     app.challenge = null;
 
     assert.strictEqual(typeof app.openAnnotateBar, 'undefined', 'A hook must not make unloaded annotate methods look present');
@@ -5032,6 +5576,8 @@ async function runSearchRuntimeSuite(ctx) {
         'feat/place_card': 3,
         'feat/quiz_start': 1,
         'feat/quiz_finish': 1,
+        'feat/quiz_era_start': 2,
+        'feat/quiz_era_finish': 2,
         'feat/annot:open': 1,
         'feat/annot:flag': 1,
         'feat/annot:drop': 1,
@@ -6046,6 +6592,492 @@ async function runSearchRuntimeSuite(ctx) {
     qsCtrl._closeQuickSearch();
     assert.strictEqual(pendingDebounceCount(), 0);
     assert.strictEqual(qsCtrl._searchInputTimer, null);
+  }
+
+  // P0/P1 Audit Regression Guards (resolvePlace, inspect, era/multi-person search, zh-Hant, narrator, multi-person, genealogy, annotate, feedback)
+  {
+    const prevLoc = ctrl.locale;
+    const prevYear = ctrl.year;
+    const prevActivePerson = ctrl.activePerson;
+    const prevActivePersonIdx = ctrl.activePersonEventIdx;
+    const prevActiveTrace = ctrl.activeTrace;
+    const prevActiveTraceLabel = ctrl.activeTraceLabel;
+    try {
+      ctrl.locale = 'zh';
+      // 1. resolvePlace exact province/region priority & active settlement period
+      const hn = ctrl.resolvePlace('海南省', 2026);
+      assert(hn && hn.name.startsWith('海南') && hn.name !== '海南州' && hn.lat < 21, '海南省 must resolve to Hainan, not Qinghai 海南州');
+      const qh = ctrl.resolvePlace('青海省', 2026);
+      assert(qh && qh.name.startsWith('青海') && qh.name !== '伏俟城', '青海省 must resolve to Qinghai Province');
+      const hlj = ctrl.resolvePlace('黑龙江', 2026);
+      assert(hlj && hlj.name.startsWith('黑龙江'), '黑龙江 must resolve to Heilongjiang Province');
+      assert.strictEqual(ctrl.resolvePlace('河东道', 741).name, '河东道', '河东道 must resolve to Tang Hedong Circuit');
+      assert(ctrl.resolvePlace('Guangxi', 2026).name.startsWith('广西'), 'Guangxi must not be hijacked by Yulin (Guangxi)');
+      assert(ctrl.resolvePlace('Anhui', 2026).name.startsWith('安徽'), 'Anhui must not be hijacked by Dazexiang (Anhui)');
+      assert.strictEqual(ctrl.resolvePlace('南京', 1855).name, '天京', '南京 in 1855 must prefer active settlement 天京 over vanished 江宁');
+
+      // 2. inspect inline year:place recomputes dynasty/snapshot
+      ctrl.year = -403;
+      const inlineSingle = ctrl.inspect({ place: '819:长安' });
+      assert.strictEqual(inlineSingle.year, 819);
+      assert.strictEqual(inlineSingle.dynasty.key, 'tang', 'inspect({ place: "819:长安" }) must resolve dynasty to tang');
+      const inlineRoute = ctrl.inspect({ place: '1079:开封,1080:杭州' });
+      assert.strictEqual(inlineRoute.dynasty.key, 'beisong', 'Multi-stop inline year:place must resolve top-level dynasty to beisong');
+
+      // 3. Era search & Chinese numeral parsing regressions
+      const ysHits = ctrl._matchEraResults('元寿三年');
+      assert(ysHits.every((h) => h.year !== 0 && !h.subZh.includes('公元前0年')), 'Era parser must never emit year 0 / 公元前0年');
+      const kyHits = ctrl._matchEraResults('开元年');
+      assert(kyHits.some((h) => h.titleZh.includes('开元')) && !kyHits.some((h) => h.titleZh.includes('开皇')), '开元年 must not be split into 开 + 元年');
+      const q2Hits = ctrl._matchEraResults('前2年');
+      assert.strictEqual(q2Hits.length, 1, 'Direct year 前2年 must not fall through into 前元');
+      assert(ctrl._matchEraResults('Zhenguan 5').some((h) => h.year === 631), 'Latin era+year Zhenguan 5 must match 631 CE');
+      assert(ctrl._matchEraResults('梁武帝').some((h) => h.score === 122), '南朝 prefix must strip cleanly so 梁武帝 scores 122');
+      assert.strictEqual(ctrl._parseChineseNumber('十十'), null);
+      assert.strictEqual(ctrl._parseChineseNumber('十一二'), null);
+      assert.strictEqual(ctrl._parseChineseNumber('二十三'), 23);
+
+      // 4. Dynasty compound queries must not be hijacked by fuzzy multi-person matching
+      for (const dq of ['Wei, Shu, Wu', 'Sui & Tang', '宋、元']) {
+        assert(!ctrl._queryQuickSearch(dq).some((h) => h.kind === 'multi_person'), `Query "${dq}" must not return multi_person`);
+      }
+
+      // 5. zh_hant CHAR_T2S fidelity, _applyZhHantDom proper-noun preservation & zh-tw quiz clue sanitization
+      assert.strictEqual(
+        sandbox.window.ZH_HANT_CONV.toHans('劃钁靦縕轀麼蘊醞諮'),
+        '划镢腼缊辒么蕴酝咨',
+        'CHAR_T2S must map common Trad->Simp without Extension A collisions'
+      );
+      {
+        const prevDoc = sandbox.document;
+        const mkText = (v) => ({ nodeType: 3, nodeValue: v });
+        const tNorm = mkText('时间轴');
+        const tProper1 = mkText('王濬');
+        const tProper2 = mkText('麴氏高昌');
+        const tProper3 = mkText('南朝宋昇明');
+        const fakeRoot = { nodeType: 1, tagName: 'DIV', id: 'atlas-shell', childNodes: [tNorm, tProper1, tProper2, tProper3] };
+        sandbox.document = { getElementById: (id) => (id === 'atlas-shell' ? fakeRoot : null) };
+        try {
+          ctrl.locale = 'zh-tw';
+          ctrl._applyZhHantDom(fakeRoot);
+          assert.strictEqual(tNorm.nodeValue, '時間軸');
+          assert.strictEqual(tProper1.nodeValue, '王濬');
+          assert.strictEqual(tProper2.nodeValue, '麴氏高昌');
+          ctrl.locale = 'zh';
+          ctrl._applyZhHantDom(fakeRoot);
+          assert.strictEqual(tNorm.nodeValue, '时间轴', '_applyZhHantDom must restore converted zh-tw text back to zh');
+          assert.strictEqual(tProper1.nodeValue, '王濬', '_applyZhHantDom must not corrupt 王濬 to 王浚');
+          assert.strictEqual(tProper2.nodeValue, '麴氏高昌', '_applyZhHantDom must not corrupt 麴氏高昌 to 曲氏高昌');
+          assert.strictEqual(tProper3.nodeValue, '南朝宋昇明', '_applyZhHantDom must not corrupt 南朝宋昇明 to 南朝宋升明');
+        } finally {
+          if (prevDoc === undefined) delete sandbox.document;
+          else sandbox.document = prevDoc;
+        }
+      }
+      ctrl.locale = 'zh';
+      {
+        const jzJiangxi = ctrl._queryQuickSearch('江州').filter(
+          (h) => (h.kind === 'region' || h.kind === 'prefecture') && h.titleZh === '江州' && h.coord && h.coord[1] > 25
+        );
+        assert.strictEqual(jzJiangxi.length, 1, 'Same-province Jiangxi 江州 centroid drift must stay merged');
+        const ytfPrefs = ctrl._queryQuickSearch('应天府').filter((h) => h.kind === 'prefecture' && h.titleZh === '应天府');
+        assert(ytfPrefs.length >= 2, 'Distinct homonymous prefectures 应天府 (Song Shangqiu vs Ming Nanjing) must stay separate');
+      }
+      ctrl.locale = 'zh-tw';
+      const zgD = dynasties.find((d) => d.key === 'zhanguo');
+      const jlSettle = zgD.settlements.find((s) => s.ancient === '金陵邑');
+      const twClue = ctrl._sanitizeChallengeClue(ctrl.trTerm(jlSettle.remark), jlSettle, '金陵邑');
+      assert(!twClue.includes('南京'), `zh-tw quiz clue must sanitize modern city leak: ${twClue}`);
+
+      // 6. Narrator speaks Person Chronicle event body and preserves English punctuation
+      ctrl.locale = 'zh';
+      const sushiState = ctrl._buildPersonTracksAndEvents([ctrl._resolvePersonProfile('sushi')]);
+      ctrl.activePerson = sushiState;
+      ctrl.activePersonEventIdx = 0;
+      ctrl.playSpeed = 1;
+      const pSpoken = ctrl._buildNarrationText({ forceIntro: true });
+      assert(pSpoken.includes('苏轼') && pSpoken.length > 15, 'Narrator must speak Person Chronicle event textZh');
+      ctrl.locale = 'en';
+      const enSpoken = ctrl._cleanSpokenText("Battle of Guandu: Yuan Shao's depot at Chang'an — 200 CE");
+      assert(enSpoken.includes("Yuan Shao's") && enSpoken.includes("Chang'an") && !/[\u4e00-\u9fff，]/.test(enSpoken));
+      ctrl.activePerson = null;
+
+      // 7. Multi-person chronological sort & 0-event profile crash safety
+      ctrl.locale = 'zh';
+      const fhState = ctrl._buildPersonTracksAndEvents([
+        ctrl._resolvePersonProfile('fujian'),
+        ctrl._resolvePersonProfile('huanwen'),
+      ]);
+      for (let i = 1; i < fhState.events.length; i++) {
+        assert(fhState.events[i].year >= fhState.events[i - 1].year, 'Merged multi-person events must stay chronologically sorted');
+      }
+      const zeroTrackState = ctrl._buildPersonTracksAndEvents([
+        ctrl._resolvePersonProfile('caocao'),
+        { key: 'empty_test', zh: '无事人', en: 'Empty', tokens: ['__NO_MATCH__'], span: [200, 220] },
+        ctrl._resolvePersonProfile('liubei'),
+      ]);
+      assert.strictEqual(zeroTrackState.tracks.length, 2);
+      assert.strictEqual(zeroTrackState.tracks[1].personIdx, 1, 'Compacted track personIdx must match tracks[] index');
+
+      // 8. Liu Yu 404-417 Eastern Jin stops must not leak into Southern & Northern Dynasties row
+      const nbDyn = dynasties.find((d) => d.key === 'nanbei');
+      const nbPlaceEvs = ctrl._collectPlaceEventsForDynasty(nbDyn, 118.801, 32.061, null);
+      assert(!nbPlaceEvs.some((e) => e.year < 420), 'nanbei genealogy row must not include pre-420 Liu Yu Eastern Jin stops');
+
+      // 9. Western Jin 316 CE included in _polityPhaseRuns, Feedback context reads activeTraceLabel, Annotate calls stopChallenge
+      assert(ctrl._polityPhaseRuns().some((r) => r.dynasty.key === 'xijin' && r.from <= 316 && r.to >= 316));
+      {
+        const djIdx = dynasties.findIndex((d) => d.key === 'dongjin');
+        const mockCtrl = Object.create(ControllerClass.prototype);
+        let focusCleared = false;
+        let chronicleRebuilt = false;
+        let chromeReset = false;
+        Object.assign(mockCtrl, {
+          dynasties,
+          snapshots,
+          minYear: ctrl.minYear,
+          maxYear: ctrl.maxYear,
+          year: 380,
+          dynastyIdx: djIdx,
+          activeSnapKey: ctrl._resolveSnapKey(dynasties[djIdx], 400),
+          activePolity: { zh: '前秦', from: 351, to: 394 },
+          grpSettlements: { firstChild: {} },
+          lastRenderedSnap: null,
+          activeSettlementMask: 'm',
+          activeHydroMask: 'h',
+          _scheduleUrlSync() {},
+          _resetPolityPaneChrome() { chromeReset = true; },
+          _setPolityFocus(p) { if (p === null) focusCleared = true; },
+          _runWithDeferredTypography(fn) { fn(); },
+          _renderChroniclePane() { chronicleRebuilt = true; },
+          _renderLegendBox() {},
+          _settlementMask() { return 'm'; },
+          _hydroMask() { return 'h'; },
+          _highlightCurrentMilestone() {},
+          _updateMilestoneStates() {},
+          _renderCorridors() {},
+          _syncAutoMilestoneBalloon() {},
+          _revealScrubberYear() {},
+          _syncScrubberUi() {},
+          _id() { return null; },
+        });
+        mockCtrl.jumpToYear(400);
+        assert.strictEqual(mockCtrl.activePolity, null, 'Expired polity within same dynasty must clear activePolity');
+        assert(chromeReset && focusCleared && chronicleRebuilt, 'Expired polity within same dynasty must reset chrome, clear map focus, and re-render chronicle pane');
+      }
+      ctrl.activeTrace = [108.94, 34.34];
+      ctrl.activeTraceLabel = '长安';
+      assert(ctrl._buildFeedbackContext().includes('长安'), 'Feedback context must include traced place label');
+      assert(!appCode.includes('this.endChallenge'), 'atlas_annotate.js must call stopChallenge(), not nonexistent endChallenge()');
+      assert(!fs.existsSync(path.join(ROOT, '_shot_144.html')), 'Temporary _shot_144.html must not exist at repo root');
+
+      // 10. P2 regression guards: synthetic milestone badges, Mercator/coord bounds, embed year-0 & step clamp,
+      //     partial 2-stop fallback, inline year propagation, 3-track convergence clustering, zh-Hant idempotence, failed snap retry
+      {
+        const dhDyn = dynasties.find((d) => d.key === 'donghan');
+        const xjDyn = dynasties.find((d) => d.key === 'xijin');
+        assert.strictEqual(ctrl._findStoryForMilestone(dhDyn, { year: 208, headline: 'synthetic' }), null, 'Synthetic landmark at 208 must not attach Red Cliffs story badge');
+        assert.strictEqual(ctrl._findRelicStopForMilestone(xjDyn, { year: 311, headline: 'synthetic' }), null, 'Synthetic landmark at 311 must not attach Relic badge');
+
+        const [sxPole, syPole] = Object.getPrototypeOf(ctrl.projector).toScreen.call(ctrl.projector, 116, 95);
+        assert(Number.isFinite(sxPole) && Number.isFinite(syPole), 'MercatorProjector must clamp latitude to avoid Infinity/NaN');
+        const badCoord = ctrl.inspect({ year: 741, lng: 999, lat: 999 });
+        assert.strictEqual(badCoord.coord, null, 'Out-of-range explicit lng/lat must be rejected');
+
+        const embCtrl = Object.create(ControllerClass.prototype);
+        Object.assign(embCtrl, { minYear: -403, maxYear: 2026, embed: { from: -200, to: 0, lock: false, year: null } });
+        embCtrl._applyEmbedYearRange();
+        assert.deepStrictEqual([embCtrl.minYear, embCtrl.maxYear], [-200, -1], 'Embed to=0 must normalize to -1');
+        const embRev = Object.create(ControllerClass.prototype);
+        Object.assign(embRev, { minYear: -403, maxYear: 2026, embed: { from: 0, to: -200, lock: false, year: null } });
+        embRev._applyEmbedYearRange();
+        assert.deepStrictEqual([embRev.minYear, embRev.maxYear], [-200, -1], 'Reversed embed from=0&to=-200 must normalize to [-200, -1]');
+        const embZero = Object.create(ControllerClass.prototype);
+        Object.assign(embZero, { minYear: -403, maxYear: 2026, embed: { from: 0, to: 0, lock: true, year: 0 } });
+        embZero._applyEmbedYearRange();
+        assert.deepStrictEqual([embZero.minYear, embZero.maxYear], [1, 1], 'Embed year=0 must normalize to 1');
+
+        const stepEmbed = Object.create(ControllerClass.prototype);
+        let jumped = 0;
+        Object.assign(stepEmbed, {
+          dynasties,
+          minYear: 618,
+          maxYear: 907,
+          year: 907,
+          dynastyIdx: dynasties.findIndex((d) => d.key === 'tang'),
+          _recordGestureClick() {},
+          stopAutoplay() {},
+          _isMilestonesHidden() { return false; },
+          jumpToYear() { jumped++; },
+        });
+        stepEmbed.stepTimelineNode(1);
+        assert.strictEqual(jumped, 0, 'stepTimelineNode(+1) at embed maxYear must not jump outside bounds');
+        stepEmbed.year = 618;
+        stepEmbed.stepTimelineNode(-1);
+        assert.strictEqual(jumped, 0, 'stepTimelineNode(-1) at embed minYear must not jump outside bounds');
+
+        ctrl.year = -403;
+        const mixedInline = ctrl.inspect({ place: '755:范阳,洛阳;长安,成都' });
+        assert.strictEqual(mixedInline.route.length, 4);
+        assert(mixedInline.route.every((st) => st.year === 755), 'Untagged stops across tracks after inline year must inherit 755 when year arg is omitted');
+        const partialTwo = ctrl.inspect({ year: 755, place: '长安,不存在的地点xyz' });
+        assert(partialTwo.coord && partialTwo.resolvedName === '长安', 'Partially resolved 2-stop inspect must fall back to the valid stop');
+
+        assert.strictEqual(sandbox.window.ZH_HANT_CONV.toHant('苎'), '苧');
+        assert.strictEqual(sandbox.window.ZH_HANT_CONV.toHant('苧'), '苧', 'zh_hant toHant must be idempotent on 苧');
+
+        // 3-track convergence clustering & color consistency when track 0 is missing
+        const convNodes = [];
+        const convCtrl = Object.create(ControllerClass.prototype);
+        Object.assign(convCtrl, {
+          locale: 'zh',
+          projector: ctrl.projector,
+          customRouteStopIdx: -1,
+          grpJourney: { innerHTML: '' },
+          _svgNode(tag, attrs, parent) {
+            const node = { tag, attrs, style: {}, children: [], textContent: '' };
+            if (parent === convCtrl.grpJourney) convNodes.push(node);
+            else if (parent && parent.children) parent.children.push(node);
+            return node;
+          },
+          _buildJourneySegmentInfo: ctrl._buildJourneySegmentInfo,
+          _renderCartographicTrajectory() {},
+          _rescaleSvgTypography() {},
+        });
+        const chibi = ctrl.resolvePlace('赤壁', 208);
+        const xuchang = ctrl.resolvePlace('许昌', 208);
+        const chaisang = ctrl.resolvePlace('柴桑', 208);
+        const jiangling = ctrl.resolvePlace('江陵', 208);
+        convCtrl._drawCustomRouteOverlay([
+          { query: '许昌', name: '许昌', year: 208, trackIdx: 1, trackStepNum: 1, lng: xuchang.lng, lat: xuchang.lat, coord: [xuchang.lng, xuchang.lat] },
+          { query: '赤壁', name: '赤壁', year: 208, trackIdx: 1, trackStepNum: 2, lng: chibi.lng, lat: chibi.lat, coord: [chibi.lng, chibi.lat] },
+          { query: '柴桑', name: '柴桑', year: 208, trackIdx: 2, trackStepNum: 1, lng: chaisang.lng, lat: chaisang.lat, coord: [chaisang.lng, chaisang.lat] },
+          { query: '赤壁', name: '赤壁', year: 208, trackIdx: 2, trackStepNum: 2, lng: chibi.lng, lat: chibi.lat, coord: [chibi.lng, chibi.lat] },
+          { query: '江陵', name: '江陵', year: 208, trackIdx: 3, trackStepNum: 1, lng: jiangling.lng, lat: jiangling.lat, coord: [jiangling.lng, jiangling.lat] },
+          { query: '赤壁', name: '赤壁', year: 208, trackIdx: 3, trackStepNum: 2, lng: chibi.lng, lat: chibi.lat, coord: [chibi.lng, chibi.lat] },
+        ]);
+        const meetNodes = convNodes.filter((n) => n.attrs.class.includes('is-intersect'));
+        assert.strictEqual(meetNodes.length, 1, '3 converging tracks at one point must render exactly 1 convergence pill');
+        const meetDots = meetNodes[0].children.filter((c) => c.attrs.class === 'jn-meet-dot');
+        assert.strictEqual(meetDots.length, 3, '3-track convergence pill must contain 3 colored dots');
+        assert.strictEqual(meetDots[0].attrs.fill, ControllerClass.PERSON_TRACK_PALETTE[0], 'Non-zero-based track IDs must still map to palette[0..N-1]');
+
+        // Non-transitive screen-distance convergence: d(0,1)=12, d(1,2)=12, d(0,2)=24 must render all 3 stops (never drop stop 2)
+        convNodes.length = 0;
+        convCtrl.projector = {
+          toScreen: (lng) => (lng === 100 ? [500, 300] : lng === 100.1 ? [512, 300] : [524, 300]),
+          greatCircleKm: () => 20,
+        };
+        convCtrl._drawCustomRouteOverlay([
+          { query: 'A', name: 'A', year: 208, trackIdx: 0, trackStepNum: 1, lng: 100, lat: 30, coord: [100, 30] },
+          { query: 'B', name: 'B', year: 208, trackIdx: 1, trackStepNum: 1, lng: 100.1, lat: 30, coord: [100.1, 30] },
+          { query: 'C', name: 'C', year: 208, trackIdx: 2, trackStepNum: 1, lng: 100.2, lat: 30, coord: [100.2, 30] },
+        ]);
+        const chainDots = convNodes.reduce(
+          (sum, n) => sum + n.children.filter((c) => c.attrs.class === 'jn-meet-dot' || c.attrs.class === 'jn-disc').length,
+          0
+        );
+        assert.strictEqual(chainDots, 3, 'Non-transitive convergence chain must render all 3 stops without dropping stop 2');
+      }
+
+      // Silk Road & Maritime Silk Road quick search + corridor focus mode (Discussion #779)
+      {
+        const landHits = ctrl._queryQuickSearch('丝绸之路');
+        assert(
+          landHits.some((h) => h.kind === 'corridor' && h.corridorGroup === 'silk_land'),
+          'Quick search for "丝绸之路" must return kind="corridor" hit for silk_land'
+        );
+        assert.strictEqual(
+          ctrl._resolvePersonProfile('丝绸之路'),
+          null,
+          '"丝绸之路" must continue returning null from _resolvePersonProfile'
+        );
+        assert(
+          !landHits.some((h) => h.kind === 'person'),
+          'Quick search for "丝绸之路" must still avoid fabricated person hits'
+        );
+
+        const seaHits = ctrl._queryQuickSearch('海上丝绸之路');
+        assert(
+          seaHits.some((h) => h.kind === 'corridor' && h.corridorGroup === 'silk_sea'),
+          'Quick search for "海上丝绸之路" must return kind="corridor" hit for silk_sea'
+        );
+
+        const makeClassList = () => {
+          const set = new Set();
+          return {
+            add: (...cls) => cls.forEach((c) => set.add(c)),
+            remove: (...cls) => cls.forEach((c) => set.delete(c)),
+            toggle: (c, force) => {
+              const on = force === undefined ? !set.has(c) : Boolean(force);
+              if (on) set.add(c);
+              else set.delete(c);
+              return on;
+            },
+            contains: (c) => set.has(c),
+          };
+        };
+        const makeEl = (tag, attrs = {}) => {
+          const el = {
+            tag,
+            attrs: { ...attrs },
+            dataset: {},
+            children: [],
+            textContent: '',
+            classList: makeClassList(),
+            get firstChild() {
+              return this.children[0] || null;
+            },
+            set innerHTML(v) {
+              if (v === '') this.children = [];
+            },
+            getAttribute(k) {
+              return this.attrs[k] !== undefined ? String(this.attrs[k]) : null;
+            },
+            setAttribute(k, v) {
+              this.attrs[k] = String(v);
+              if (k === 'class') {
+                String(v)
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .forEach((c) => this.classList.add(c));
+              } else if (k.startsWith('data-')) {
+                const dk = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+                this.dataset[dk] = String(v);
+              }
+            },
+            querySelectorAll(sel) {
+              const classes = sel.split(',').map((s) => s.trim().replace(/^\./, ''));
+              const out = [];
+              const walk = (n) => {
+                for (const ch of n.children || []) {
+                  if (classes.some((c) => ch.classList.contains(c))) out.push(ch);
+                  walk(ch);
+                }
+              };
+              walk(this);
+              return out;
+            },
+          };
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+          return el;
+        };
+
+        const chkCorridors = { checked: true };
+        const corrCtrl = Object.assign(Object.create(ctrl), {
+          year: 742,
+          locale: 'zh',
+          corridors: ctrl.corridors,
+          projector: ctrl.projector,
+          activeCorridorFocus: null,
+          _hoverCorridorFocus: null,
+          activeTrace: null,
+          activePerson: null,
+          activePolity: null,
+          eraFocus: null,
+          activeMilestone: null,
+          activeCustomRoute: null,
+          challenge: null,
+          playing: false,
+          personTimer: null,
+          mobileChronicleOpen: false,
+          svg: makeEl('svg'),
+          grpCorridors: makeEl('g'),
+          grpCorridorNodes: makeEl('g'),
+          _id: (id) => (id === 'chk-corridors' ? chkCorridors : null),
+          _svgNode(tag, attrs, parent) {
+            const node = makeEl(tag, attrs);
+            if (parent && parent.children) parent.children.push(node);
+            return node;
+          },
+          _rescaleSvgTypography() {},
+          _renderLegendBox() {},
+          closeMilestoneBalloon() {},
+        });
+        corrCtrl._renderCorridors();
+        assert(corrCtrl.focusCorridorGroup('silk_land'), 'focusCorridorGroup("silk_land") must succeed in 742 CE');
+        assert.strictEqual(
+          corrCtrl.activeCorridorFocus && corrCtrl.activeCorridorFocus.group,
+          'silk_land',
+          'activeCorridorFocus.group must be set to silk_land'
+        );
+        assert(
+          corrCtrl.svg.classList.contains('has-corridor-focus'),
+          'svg must carry has-corridor-focus while locked'
+        );
+        const focusedNodes = corrCtrl.grpCorridorNodes.querySelectorAll('.corridor-node');
+        const nodeNames = focusedNodes.map((n) => n.dataset.rawName);
+        for (const expectedStop of ['长安', '敦煌', '高昌', '龟兹', '疏勒', '于阗']) {
+          assert(nodeNames.includes(expectedStop), `Focused Land Silk Road nodes must include ${expectedStop}`);
+        }
+        assert.strictEqual(
+          nodeNames.filter((n) => n === '疏勒').length,
+          1,
+          'Overlapping Kashgar (疏勒) endpoint between silk_north and silk_south must be deduplicated'
+        );
+        assert.strictEqual(corrCtrl._dismissTopOverlay(), true, '_dismissTopOverlay() must clear activeCorridorFocus');
+        assert.strictEqual(corrCtrl.activeCorridorFocus, null, 'activeCorridorFocus must be null after dismiss');
+        assert.strictEqual(
+          corrCtrl.grpCorridorNodes.querySelectorAll('.corridor-node').length,
+          0,
+          '#grp-corridor-nodes must be cleared when corridor focus exits'
+        );
+
+        // Unchecking #chk-corridors while focused must clear focus cleanly
+        assert(corrCtrl.focusCorridorGroup('silk_sea'), 'focusCorridorGroup("silk_sea") must succeed in 742 CE');
+        const tangSeaNames = corrCtrl.grpCorridorNodes.querySelectorAll('.corridor-node').map((n) => n.dataset.rawName);
+        assert(
+          tangSeaNames.includes('马六甲海峡') && !tangSeaNames.includes('满剌加'),
+          '742 CE Maritime Silk Road must show 马六甲海峡 rather than anachronistic Ming 满剌加'
+        );
+
+        // Auto milestone balloon must stay suppressed during corridor focus
+        let autoBalloonOpened = false;
+        const origOpenBalloon = corrCtrl.openMilestoneBalloon;
+        corrCtrl.openMilestoneBalloon = () => { autoBalloonOpened = true; };
+        corrCtrl._syncAutoMilestoneBalloon(dynasties.find((d) => d.key === 'tang'));
+        assert.strictEqual(autoBalloonOpened, false, '_syncAutoMilestoneBalloon must stay suppressed during corridor focus');
+        corrCtrl.openMilestoneBalloon = origOpenBalloon;
+
+        chkCorridors.checked = false;
+        corrCtrl.grpCorridors.classList.toggle('is-hidden', true);
+        corrCtrl.svg.classList.toggle('is-corridors-hidden', true);
+        corrCtrl.clearCorridorFocus({ renderLegend: false });
+        assert.strictEqual(corrCtrl.activeCorridorFocus, null);
+        assert.strictEqual(corrCtrl.grpCorridorNodes.children.length, 0);
+
+        // In 1411 CE (Zheng He window), narrower zhenghe span must override sea_silk endpoint with 满剌加
+        chkCorridors.checked = true;
+        corrCtrl.grpCorridors.classList.toggle('is-hidden', false);
+        corrCtrl.svg.classList.toggle('is-corridors-hidden', false);
+        corrCtrl.year = 1411;
+        corrCtrl.activeCorridorMask = null;
+        corrCtrl._renderCorridors();
+        assert(corrCtrl.focusCorridorGroup('silk_sea'), 'focusCorridorGroup("silk_sea") must succeed in 1411 CE');
+        const mingSeaNames = corrCtrl.grpCorridorNodes.querySelectorAll('.corridor-node').map((n) => n.dataset.rawName);
+        assert(
+          mingSeaNames.includes('满剌加') && mingSeaNames.includes('泉州') && !mingSeaNames.includes('马六甲海峡'),
+          '1411 CE Maritime Silk Road must merge sea_silk + zhenghe and display 满剌加'
+        );
+
+        // All corridor nodes with English labels must stay free of CJK characters
+        for (const corr of ctrl.corridors) {
+          for (const node of corr.nodes || []) {
+            assert(!/[\u4e00-\u9fff]/.test(node.en || ''), `Corridor node ${node.name} en must be English-only`);
+            if (node.modernEn) {
+              assert(!/[\u4e00-\u9fff]/.test(node.modernEn), `Corridor node ${node.name} modernEn must be English-only`);
+            }
+          }
+        }
+      }
+    } finally {
+      ctrl.locale = prevLoc;
+      ctrl.year = prevYear;
+      ctrl.activePerson = prevActivePerson;
+      ctrl.activePersonEventIdx = prevActivePersonIdx;
+      ctrl.activeTrace = prevActiveTrace;
+      ctrl.activeTraceLabel = prevActiveTraceLabel;
+    }
   }
 }
 

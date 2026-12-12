@@ -41,7 +41,9 @@
   class AtlasQuizMixin {
     _sanitizeChallengeClue(text, settlement, displayAncient) {
       if (!text) return '';
-      let out = String(text).replace(/（(?:今|治今|故址在今)[^）]+）|\(Now [^)]+\)/gi, '');
+      const rawText =
+        this.locale === 'zh-tw' && typeof this._toHans === 'function' ? this._toHans(text) : text;
+      let out = String(rawText).replace(/（(?:今|治今|故址在今)[^）]+）|\(Now [^)]+\)/gi, '');
       if (settlement && settlement.modern) {
         const modTokens = String(settlement.modern)
           .split(/[·/、，,\s（）()]+/)
@@ -221,7 +223,39 @@
       }
     }
 
+    _syncQuizModeTabs() {
+      const titleEl = this._id('challenge-mode-title');
+      const isEra = Boolean(this.challenge && this.challenge.variant === 'era');
+      const isEn = this.locale === 'en';
+      if (titleEl) {
+        titleEl.textContent = isEra
+          ? isEn
+            ? 'Era Guess'
+            : this._zh('看图断代')
+          : isEn
+            ? 'Pinpoint'
+            : this._zh('舆图寻址');
+      }
+    }
+
     startChallenge(opts = {}) {
+      if (opts && opts.variant === 'era') {
+        if (typeof this.startEraChallenge === 'function') {
+          this.startEraChallenge(opts);
+          return Promise.resolve(true);
+        }
+        if (typeof this._ensureEraQuiz === 'function') {
+          const wasActive = Boolean(this.challenge);
+          return this._ensureEraQuiz().then((ok) => {
+            if (wasActive && !this.challenge) return false;
+            if (ok && typeof this.startEraChallenge === 'function') {
+              this.startEraChallenge(opts);
+              return true;
+            }
+            return false;
+          });
+        }
+      }
       this._recordGestureClick();
       this.stopAutoplay();
       if (typeof this._closeMobileYearEditor === 'function') this._closeMobileYearEditor();
@@ -229,12 +263,25 @@
       if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
       this.closeMilestoneBalloon();
       this.closeGenealogyCard();
+      if (
+        typeof window !== 'undefined' &&
+        window.JiangshanQuizPoster &&
+        typeof window.JiangshanQuizPoster.close === 'function'
+      ) {
+        window.JiangshanQuizPoster.close();
+      }
       const sb = this._id('map-search-box');
       if (sb) sb.classList.add('is-hidden');
       const vf = this._id('viewport-frame');
       if (vf) {
         vf.classList.add('has-active-challenge');
-        vf.classList.remove('is-challenge-answered', 'is-challenge-finished');
+        vf.classList.remove('is-era-challenge', 'is-challenge-answered', 'is-challenge-finished');
+      }
+      const scrubberDock = this._id('scrubber-dock');
+      if (scrubberDock) scrubberDock.classList.remove('is-era-hidden');
+      for (const hid of ['era-quiz-dock', 'challenge-era-hint-row', 'challenge-era-recap']) {
+        const el = this._id(hid);
+        if (el) el.classList.add('is-hidden');
       }
       this._syncChallengeScrubberState(true);
       // Remember where the player was so a deliberate exit can return there;
@@ -255,6 +302,7 @@
       if (typeof this._syncChallengeTriggerUi === 'function') {
         this._syncChallengeTriggerUi();
       }
+      this._syncQuizModeTabs();
       this.svg.classList.add('is-crosshair');
       this.grpSettlements.classList.add('is-hidden');
       if (this.grpMilestones) this.grpMilestones.classList.add('is-hidden');
@@ -286,8 +334,22 @@
       this._id('challenge-card').classList.add('is-hidden');
       const vf = this._id('viewport-frame');
       if (vf) {
-        vf.classList.remove('has-active-challenge', 'is-challenge-answered', 'is-challenge-finished');
+        vf.classList.remove(
+          'has-active-challenge',
+          'is-era-challenge',
+          'is-challenge-answered',
+          'is-challenge-finished'
+        );
+        if (vf.dataset) delete vf.dataset.eraShift;
       }
+      const scrubberDock = this._id('scrubber-dock');
+      if (scrubberDock) scrubberDock.classList.remove('is-era-hidden');
+      for (const hid of ['era-quiz-dock', 'challenge-era-hint-row', 'challenge-era-recap']) {
+        const el = this._id(hid);
+        if (el) el.classList.add('is-hidden');
+      }
+      const recapEl = this._id('challenge-era-recap');
+      if (recapEl) recapEl.innerHTML = '';
       this._syncChallengeScrubberState(false);
       const sb = this._id('map-search-box');
       if (sb) sb.classList.remove('is-hidden');
@@ -306,15 +368,19 @@
       }
       if (!keepPaneState) {
         this._syncImmersivePaneState();
+      } else {
+        this._syncMobileOverlayState();
       }
       // keepPaneState marks a hand-off to another view (person, place, route);
       // only a plain exit returns the player to the pre-quiz year and camera.
       const back = this._preChallengeView;
       this._preChallengeView = null;
+      this._invalidateTypographyLayout();
       if (back && !keepPaneState) {
         this.jumpToYear(back.year);
         this._animateCameraTo(back.camera);
       }
+      this._rescaleSvgTypography();
       this._syncDocumentSeoMeta();
     }
 
@@ -435,7 +501,7 @@
       const finishRow = this._id('challenge-mobile-finish-actions');
       if (!dock) return;
       const q = this.challenge;
-      if (!q) {
+      if (!q || (q.variant === 'era' && !q.finished)) {
         dock.classList.add('is-hidden');
         if (hint) hint.classList.add('is-hidden');
         if (cta) cta.classList.add('is-hidden');
@@ -942,6 +1008,10 @@
               ? this.uiStr('title_400', '州郡从事 · 略通古今')
               : this.uiStr('title_0', '江湖行客 · 不妨多逛逛时间轴');
 
+      this._id('challenge-step').textContent =
+        this.locale === 'en'
+          ? `Q ${q.deck.length} / ${q.deck.length}`
+          : `第 ${q.deck.length} / ${q.deck.length} 题`;
       this._id('challenge-points').textContent = `${this.uiStr('quiz_score', '得分')} ${q.score}`;
       this._id('challenge-question').innerHTML =
         this.locale === 'en'
@@ -1010,7 +1080,15 @@
 
       return readyPromise
         .then((ok) => {
-          if (!ok || typeof window === 'undefined' || !window.JiangshanQuizPoster) return null;
+          if (
+            !ok ||
+            !this.challenge ||
+            !this.challenge.finished ||
+            typeof window === 'undefined' ||
+            !window.JiangshanQuizPoster
+          ) {
+            return null;
+          }
           return window.JiangshanQuizPoster.open(this);
         })
         .catch(() => null)
