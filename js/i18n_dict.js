@@ -59,7 +59,24 @@ window.EN_LOCALE = {
     "quiz_poster_cta": "How well do you know ancient China?",
     "quiz_poster_sub": "Scan to play the 5-round Locate Quiz",
     "quiz_poster_hint": "On mobile, you can also long-press the image to save.",
+    "era_hint_btn": "Historical Clue · -5 pts",
+    "era_hint_tag": "Clue -5",
+    "era_confirm_btn": "Confirm Year",
+    "era_ruler_aria": "Historical era guessing timeline",
+    "era_verdict_exact": "Exact era!",
+    "era_verdict_15": "Spot on!",
+    "era_verdict_50": "Great sense of era.",
+    "era_verdict_120": "Close period.",
+    "era_verdict_far": "Off by a few eras.",
+    "era_poster_kicker": "Era Guess",
+    "era_poster_cta": "How sharp is your historical eye?",
+    "era_poster_sub": "Scan to play Jiangshan Atlas Map Quizzes",
+    "era_title_850": "Hanlin Academician · Master of Eras",
+    "era_title_650": "Hanlin Compiler · Sharp Eye for Eras",
+    "era_title_400": "Hanlin Archivist · Well-Versed in History",
+    "era_title_0": "Imperial Student · Keep Exploring",
     "click_for_detail": "Click for details",
+    "play_title": "Autoplay / Pause (Space)",
     "tag_neighbor": "(Surrounding Polity)",
     "tag_prot": "(Protectorate / Tributary)",
     "tag_hist": "(Historical Realm)",
@@ -82,7 +99,7 @@ window.EN_LOCALE = {
       "name": "Western Han",
       "short": "W. Han",
       "capital": "Chang'an",
-      "desc": "Early Han combined commanderies with princedoms and used marriage alliances with the Xiongnu. Emperor Wu drove the Xiongnu north, opened the Hexi Corridor and the Silk Road, annexed Nanyue and Gojoseon, and in 60 BCE established the Protectorate of the Western Regions. Wang Mang’s Xin interregnum lasted 8–23 CE."
+      "desc": "Early Han combined commanderies with princedoms and used marriage alliances with the Xiongnu. Emperor Wu drove the Xiongnu north, opened the Hexi Corridor and the Silk Road, annexed Nanyue and Gojoseon, and in 60 BCE established the Protectorate of the Western Regions. Wang Mang’s Xin interregnum lasted 8–23 CE, succeeded briefly by the Gengshi regime (23–25 CE)."
     },
     "donghan": {
       "name": "Eastern Han",
@@ -244,13 +261,17 @@ window.EN_LOCALE = {
       "Lülin rebels rise; Red Eyebrows follow in Langya as late-Xin peasant revolts spread",
       "Mt. Lülin (Jingshan)"
     ],
+    "xihan:22": [
+      "Red Eyebrows smash Xin at Chengchang; Liu Yan & Liu Xiu join Lülin to strike Nanyang",
+      "Chengchang & Chongling (Zaoyang)"
+    ],
     "xihan:23": [
-      "Liu Xiu routs Xin at Kunyang for the Gengshi Emperor; Gengshi troops kill Wang Mang in Chang’an",
+      "Lülin crowns Liu Xuan (Gengshi); Liu Xiu wins at Kunyang; rebels slay Wang Mang; Wei Xiao rises",
       "Kunyang & Chang'an"
     ],
     "donghan:25": [
-      "Red Eyebrows topple Gengshi in Chang’an; Liu Xiu ascends at Haocheng and makes Luoyang capital",
-      "Luoyang"
+      "Liu Xiu founds Eastern Han at Luoyang; Red Eyebrows take Chang’an; Gongsun Shu claims Shu",
+      "Luoyang & Chang'an"
     ],
     "donghan:36": [
       "Wu Han takes Chengdu and destroys Gongsun Shu; Emperor Guangwu (Liu Xiu) reunifies the empire",
@@ -353,35 +374,35 @@ window.EN_LOCALE = {
       "Ye (Anyang)"
     ],
     "xijin:304": [
-      "Released to Bingzhou by Sima Ying, Liu Yuan proclaims Han Zhao as Li Xiong claims Chengdu",
+      "Released by Sima Ying, Liu Yuan proclaims Han; Li Te's son Li Xiong claims Chengdu",
       "Zuoguocheng (Lishi) · Chengdu"
     ],
     "xijin:306": [
-      "Li Xiong proclaims Cheng Han emperor as Prince Yue prevails",
+      "Li Xiong proclaims Great Cheng emperor; Prince Sima Yue enthrones Emperor Huai",
       "Chengdu · Luoyang"
     ],
     "xijin:307": [
-      "Sima Rui and Wang Dao assume command of Jianye to stabilize Jiangdong",
+      "Prince of Langya Sima Rui and Wang Dao take command of Jianye, stabilizing Jiangdong",
       "Jianye"
     ],
     "xijin:311": [
-      "Disaster of Yongjia: Han Zhao captures Luoyang and Emperor Huai",
+      "Disaster of Yongjia: Han Emperor Liu Cong sends Liu Yao to sack Luoyang and capture Huai",
       "Luoyang"
     ],
     "xijin:313": [
-      "Emperor Min enthroned in Chang'an; Zu Ti launches northern expedition",
+      "After Emperor Huai is slain, Min is enthroned in Chang'an; Zu Ti marches north",
       "Chang'an · Jingkou"
     ],
     "xijin:316": [
-      "Liu Yao captures Chang’an and Emperor Min, ending Western Jin as northern states fragment",
+      "Han general Liu Yao takes Chang'an and Emperor Min, ending Western Jin as the north splits",
       "Chang'an"
     ],
     "dongjin:317": [
-      "Sima Rui founds Eastern Jin at Jiankang alongside Former Liang, Dai & Murong Yan",
+      "Sima Rui founds Eastern Jin at Jiankang alongside Former Liang, Dai & the Murong",
       "Jiankang"
     ],
     "dongjin:319": [
-      "Liu Yao renames Han to Former Zhao at Chang'an; Shi Le founds Later Zhao at Xiangguo",
+      "After Pingyang strife, Liu Yao renames Han to Zhao at Chang'an; Shi Le founds Later Zhao",
       "Chang'an · Xiangguo"
     ],
     "dongjin:322": [
@@ -401,7 +422,7 @@ window.EN_LOCALE = {
       "Luoyang"
     ],
     "dongjin:335": [
-      "Shi Hu moves the Later Zhao capital to Ye; Murong Huang takes the title King of Yan in 337",
+      "Shi Hu seizes Later Zhao and moves to Ye; Murong Huang takes the title King of Yan in 337",
       "Ye · Jicheng"
     ],
     "dongjin:347": [
@@ -433,7 +454,7 @@ window.EN_LOCALE = {
       "Luoyang"
     ],
     "dongjin:357": [
-      "Fu Jian ascends as Former Qin ruler and appoints Wang Meng to reform Guanzhong",
+      "Fu Jian slays Fu Sheng to rule Former Qin, appointing Wang Meng to reform Guanzhong",
       "Chang'an"
     ],
     "dongjin:369": [
@@ -461,12 +482,16 @@ window.EN_LOCALE = {
       "Zhongshan · Chang'an"
     ],
     "dongjin:385": [
-      "Qifu Guoren founds Western Qin; Lü Guang seizes Guzang and founds Later Liang in 386",
-      "Fuhan (Linxia)"
+      "Western Yan takes Chang'an & Fu Jian dies; Western Qin rises and Lü Guang takes Guzang",
+      "Chang'an · Fuhan · Guzang"
     ],
     "dongjin:386": [
       "Tuoba Gui rallies his clan at Niuchuan to restore the Kingdom of Dai and renames it Northern Wei",
       "Shengle"
+    ],
+    "dongjin:394": [
+      "Later Qin slays rump ruler Fu Deng to end Former Qin; Murong Chui takes Zhangzi (W. Yan)",
+      "Mt. Mamao · Zhangzi"
     ],
     "dongjin:395": [
       "Battle of Canhe Slope: Northern Wei crushes the Later Yan army",
@@ -645,7 +670,7 @@ window.EN_LOCALE = {
       "Youzhou"
     ],
     "wudai:937": [
-      "Xu Zhigao (Li Bian) replaces Wu to found Southern Tang at Jinling",
+      "Xu Wen's adopted son Xu Zhigao (Li Bian) replaces Wu to found Southern Tang at Jinling",
       "Jinling"
     ],
     "wudai:939": [
@@ -661,7 +686,7 @@ window.EN_LOCALE = {
       "Bianzhou · Taiyuan · Tanzhou"
     ],
     "wudai:954": [
-      "Battle of Gaoping: Chai Rong and Zhao Kuangyin rout Northern Han; Khitan withdraws intact",
+      "Battle of Gaoping: After Guo Wei dies, adopted son Chai Rong and Zhao Kuangyin rout N. Han",
       "Gaoping (Zezhou)"
     ],
     "wudai:955": [
@@ -1329,7 +1354,7 @@ window.EN_LOCALE = {
       "Dadu (Beijing)"
     ],
     "yuan:1355": [
-      "Liu Futong enthrones Han Lin'er at Bozhou as Emperor of Great Song (Longfeng era)",
+      "Liu Futong enthrones Han Shantong's son Han Lin'er at Bozhou as Emperor of Great Song",
       "Bozhou"
     ],
     "yuan:1356": [
@@ -1913,7 +1938,7 @@ window.EN_LOCALE = {
       "Chigu (Issyk-Kul)"
     ],
     "xihan:24": [
-      "Gengshi Emperor enters Chang’an; Liu Xiu crosses north to pacify Hebei and slays Wang Lang",
+      "Gengshi falters in Chang’an; Liu Xiu takes Hebei; Xin official Gongsun Shu & Dou Rong rise",
       "Handan & Chang'an"
     ],
     "donghan:144": [
@@ -2409,8 +2434,16 @@ window.EN_LOCALE = {
       "Chang'an"
     ],
     "donghan:27": [
-      "Feng Yi routs the Red Eyebrows at Xiaodi, securing Guanzhong for Han",
+      "Feng Yi routs Red Eyebrows at Xiaodi, taking Chang’an; Wu Han slays Liu Yong in Liang",
       "Xiaodi (Luoning)"
+    ],
+    "donghan:29": [
+      "Geng Yan takes Qi; Dou Rong submits Hexi & Deng Rang brings Jiangnan, pacifying Guandong",
+      "Linzi & Guzang (Wuwei)"
+    ],
+    "donghan:32": [
+      "Guangwu joins Dou Rong at Gaoping against Wei Xiao; Eastern Han pacifies Longyou (34)",
+      "Gaoping First Fort (Guyuan)"
     ],
     "donghan:57": [
       "Emperor Guangwu grants the King of Na gold seal; Emperor Ming ascends",
@@ -2702,6 +2735,7 @@ window.EN_LOCALE = {
     "前凉": "Former Liang",
     "前燕": "Former Yan",
     "前秦": "Former Qin",
+    "西燕": "Western Yan",
     "代": "Dai",
     "后秦 · 西秦": "Later Qin · Western Qin",
     "胡夏": "Xia (Helian)",
@@ -2818,7 +2852,9 @@ window.EN_LOCALE = {
     "波斯": "Persia",
     "安息": "Parthia",
     "塞琉古（条支）": "Seleucid Empire",
+    "巴克特里亚（塞琉古）": "Bactria (Seleucid)",
     "大夏（巴克特里亚）": "Greco-Bactria",
+    "大月氏 · 大夏": "Yuezhi & Daxia",
     "斯基泰": "Scythians",
     "塞种诸国": "Saka States",
     "贵霜帝国": "Kushan Empire",
@@ -2847,6 +2883,7 @@ window.EN_LOCALE = {
     "狮子国": "Sinhala",
     "锡兰": "Ceylon",
     "锡兰（荷属）": "Dutch Ceylon",
+    "锡兰（英属）": "British Ceylon",
     "康提": "Kandy",
     "吐蕃": "Tibetan Empire",
     "吐蕃诸部": "Tibetan Polities (Fragmented Tubo)",
@@ -2894,7 +2931,9 @@ window.EN_LOCALE = {
     "六诏": "Six Zhao",
     "爨 · 六诏": "Cuan Clans & Six Zhao",
     "安南": "Annam",
+    "大瞿越（安南）": "Đại Cồ Việt (Annam)",
     "大越（安南）": "Đại Việt (Annam)",
+    "大越（后黎朝）": "Đại Việt (Later Lê)",
     "越南（阮朝）": "Vietnam (Nguyễn)",
     "占城": "Champa",
     "扶南": "Funan",
@@ -2924,12 +2963,14 @@ window.EN_LOCALE = {
     "满剌加": "Malacca Sultanate",
     "亚齐": "Aceh",
     "马来诸国": "Malay States",
+    "马来诸邦": "Malay States",
     "马来诸苏丹国": "Malay Sultanates",
     "马来亚": "Malaya",
     "马来亚（英属）": "British Malaya",
     "文莱": "Brunei",
     "荷属东印度": "Dutch East Indies",
     "法属印度支那": "French Indochina",
+    "交趾支那": "Cochinchina",
     "交趾支那（法属）": "French Cochinchina",
     "马斯喀特": "Muscat",
     "马斯喀特—阿曼": "Muscat and Oman",
@@ -3211,7 +3252,7 @@ window.EN_LOCALE = {
     "汉赵都城": "Capital of Han-Zhao",
     "东晋都城": "Eastern Jin capital",
     "东晋都城（317–420）": "Eastern Jin imperial capital (317–420)",
-    "前赵（319–329）、前秦（351–385）、后秦（386–417）都城；417年刘裕北伐收复": "Capital of Former Zhao (319–329), Former Qin (351–385), and Later Qin (386–417); recovered by Liu Yu in 417",
+    "前赵（319–329）、前秦（351–385）、西燕（385–386）、后秦（386–417）都城；417年刘裕北伐收复": "Capital of Former Zhao (319–329), Former Qin (351–385), Western Yan (385–386), and Later Qin (386–417); recovered by Liu Yu in 417",
     "石勒后赵初都（319–335，335年迁邺）": "First capital of Later Zhao under Shi Le (319–335; moved to Ye in 335)",
     "后赵（335–350）、冉魏（350–352）、前燕（357–370）都城": "Capital of Later Zhao (335–350), Ran Wei (350–352), and Former Yan (357–370)",
     "北魏都城（398年拓跋珪迁都于此）": "Northern Wei imperial capital (established by Tuoba Gui in 398)",
@@ -3219,6 +3260,9 @@ window.EN_LOCALE = {
     "后燕都城（386–397，397年魏攻破后燕迁龙城）": "Capital of Later Yan (386–397; fell to Northern Wei in 397 as Yan moved to Longcheng)",
     "南燕都城": "Capital of Southern Yan",
     "南燕都城（399–410），410年刘裕北伐攻灭": "Capital of Southern Yan (399–410); destroyed by Liu Yu's northern expedition in 410",
+    "长子": "Zhangzi",
+    "长治·长子": "Changzhi · Zhangzi",
+    "西燕慕容永都城（386–394），394年为后燕慕容垂攻灭": "Capital of Western Yan under Murong Yong (386–394); conquered by Murong Chui of Later Yan in 394",
     "赫连勃勃胡夏都城": "Capital of Helian Bobo’s Xia kingdom",
     "赫连勃勃胡夏都城（413–427）": "Capital of Helian Bobo’s Xia kingdom (413–427)",
     "乞伏氏西秦都城": "Capital of Qifu’s Western Qin",
@@ -3269,7 +3313,7 @@ window.EN_LOCALE = {
     "闽都城": "Capital of Min",
     "荆南（南平）都城": "Capital of Jingnan (Nanping)",
     "南汉都城": "Capital of Southern Han",
-    "归义军": "Seat of the Return-to-Allegiance Circuit",
+    "归义军": "Guiyi Circuit",
     "939 年吴权自立": "Broke away under Ngo Quyen in 939",
     "《清明上河图》所绘": "City depicted in “Along the River During the Qingming Festival”",
     "975 年前为南唐都金陵": "Capital of Southern Tang (as Jinling) until 975",
@@ -4351,7 +4395,8 @@ window.EN_LOCALE = {
     "前 109 — 前 108 · 经营西南夷：滇王降汉，置益州郡赐金印": "109–108 BCE · Southwest Campaign: King of Dian Submits; Yizhou Commandery Established",
     "前 108 — 前 60 · 灭卫氏朝鲜：置乐浪、玄菟、真番、临屯四郡": "108–60 BCE · Conquest of Wiman Joseon (Four Korean Commanderies)",
     "前 60 — 公元 8 · 设西域都护府：西域三十六国正式纳入版图": "60 BCE–8 CE · Protectorate of the Western Regions Established",
-    "25 — 36 · 光武建武初年：刘秀定都洛阳，隗嚣据陇右、窦融保河西，36 年平蜀灭公孙述": "25–36 CE · Founding of Eastern Han: Wei Xiao in Longyou, Dou Rong in Hexi, and Gongsun Shu in Shu",
+    "25 — 26 · 建武初立与赤眉灭更始：刘秀鄗城称帝定都洛阳（关东尚待削平），赤眉立刘盆子陷长安灭更始，公孙述称成家帝，隗嚣据陇右、窦融守河西": "25–26 CE · Founding of Eastern Han & Fall of Gengshi: Liu Xiu at Luoyang (with Guandong yet to pacify), Red Eyebrows in Chang'an, Gongsun Shu in Shu, Wei Xiao & Dou Rong",
+    "27 — 35 · 平赤眉定关东与河西归汉：东汉收关中平关东、纳窦融河西五郡夹击陇右隗嚣，唯余陇蜀（34 年平陇、36 年灭蜀）": "27–35 CE · Pacification of Guanzhong & Guandong; Dou Rong's Hexi Joins Han to Pincer Wei Xiao in Longyou (Conquest of Shu in 36 CE)",
     "48 — 73 · 南匈奴内附：匈奴南北分裂，南单于居河套美稷": "48–73 CE · Southern Xiongnu Submits & Settles in Ordos",
     "73 — 91 · 三通西域：窦固取伊吾卢，班超出使西域经略南道": "73–91 CE · Dou Gu Takes Hami & Ban Chao Reopens the Southern Tarim Silk Road",
     "91 — 107 · 燕然勒石与西域重归：窦宪破北匈奴，班超定西域五十余国任都护": "91–107 CE · Battle of Ikh Bayan & Restoration of Western Regions Protectorate",
@@ -4408,10 +4453,11 @@ window.EN_LOCALE = {
     "成家（公孙述）": "Chengjia (Gongsun Shu)",
     "南匈奴（内附）": "Southern Xiongnu (Tributary)",
     "北匈奴": "Northern Xiongnu",
-    "西域都护（伊吾 · 南道）": "Western Regions Protectorate (Southern Route)",
+    "西域都护（伊吾 · 南道）": "Western Regions Protectorate (Yiwu & Southern Route)",
     "汉赵": "Han-Zhao",
     "西秦": "Western Qin",
     "北燕": "Northern Yan",
+    "西海等四郡": "Four Western Commanderies (Xihai, etc.)",
     "西海、鄯善等四郡": "Xihai & Shanshan Commanderies",
     "东突厥": "Eastern Tujue",
     "高昌 · 西域诸国": "Gaochang & Western Regions",
@@ -4944,6 +4990,7 @@ window.EN_LOCALE = {
     "宣德二年（1427）柳升援军于支棱失利，明宣宗采纳杨士奇、杨荣建议，诏罢交趾布政使司撤军还朝，安南黎利建立后黎朝；东北仍维持奴儿干都司羁縻。": "After Liu Sheng fell at Chi Lang in 1427, Emperor Xuanzong abolished the Jiaozhi Provincial Administration and withdrew Ming troops from Vietnam as Le Loi founded the Later Le Dynasty.",
     "辰国（三韩）": "Jin State (Samhan)",
     "三韩（辰国）": "Samhan (Three Han)",
+    "三韩": "Samhan",
     "夫余 · 秽貊": "Buyeo & Yemaek",
     "石家庄": "Shijiazhuang",
     "呼和浩特": "Hohhot",
@@ -5136,7 +5183,7 @@ window.EN_LOCALE = {
     "九龙新界（英租）": "New Territories, Kowloon (British Lease)",
     "1895 — 1898 · 甲午战败与马关条约：割让台湾、澎湖予日本，列强瓜分狂潮前夕": "1895–1898 CE · Post-Treaty of Shimonoseki: Taiwan and Penghu Ceded to Japan, Eve of Scramble for Concessions",
     "1898 — 1912 · 戊戌瓜分狂潮与晚清危局：德租胶州湾、俄租旅大、英租威海卫与九龙新界": "1898–1912 CE · Scramble for Concessions: German Jiaozhou Bay, Russian Lüda & British Weihaiwei and New Territories",
-    "外蒙古（自治/苏控）": "Outer Mongolia (Autonomous / Soviet-Controlled)",
+    "外蒙古（自治 · 苏控）": "Outer Mongolia (Autonomous · Soviet-Controlled)",
     "外蒙古（自治）": "Outer Mongolia (Autonomous)",
     "西藏地方": "Tibet (Local Authority)",
     "朝鲜半岛": "Korean Peninsula",
@@ -5182,12 +5229,33 @@ window.EN_LOCALE = {
     "敦煌郡": "Dunhuang Commandery",
     "汉（刘邦）": "Han (Liu Bang)",
     "西楚（项羽）": "Western Chu (Xiang Yu)",
+    "西楚": "Western Chu",
+    "新朝": "Xin Dynasty",
+    "更始": "Gengshi",
+    "成家": "Chengjia",
+    "汉东": "Handong",
+    "大燕": "Great Yan",
+    "大齐": "Great Qi",
+    "天完": "Tianwan",
+    "明夏": "Ming Xia",
+    "大顺": "Great Shun",
+    "大西": "Great Xi",
+    "阿古柏": "Yaqub Beg",
+    "马楚": "Ma Chu",
+    "荆南": "Jingnan",
+    "明郑": "Ming Zheng (Tungning)",
+    "伪满洲国": "Manchukuo",
+    "燕然都护府": "Yanran Protectorate",
     "赵 · 代": "Zhao & Dai",
     "南越（赵佗）": "Nanyue (Zhao Tuo)",
     "更始（汉）": "Gengshi (Han)",
     "刘秀": "Liu Xiu",
+    "绿林军": "Lülin Army",
     "赤眉军": "Chimei (Red Eyebrows)",
-    "隗嚣 · 窦融": "Wei Xiao & Dou Rong",
+    "赤眉（刘盆子）": "Chimei (Liu Penzi)",
+    "公孙述（蜀）": "Gongsun Shu (Shu)",
+    "隗嚣": "Wei Xiao (Longyou)",
+    "窦融": "Dou Rong (Hexi)",
     "大齐（黄巢）": "Great Qi (Huang Chao)",
     "唐 · 岐": "Tang & Qi",
     "宣武（朱温）": "Xuanwu (Zhu Wen)",
@@ -5201,8 +5269,9 @@ window.EN_LOCALE = {
     "岭南（刘隐）": "Lingnan (Liu Yin)",
     "静海军": "Jinghai Circuit",
     "前 206 — 前 202 · 秦亡与楚汉相争：陈胜起义后赵、燕、齐复国，项羽分封十八诸侯，秦将赵佗据岭南立南越、无诸复立闽越，刘邦还定三秦与项羽争霸": "206–202 BCE · Fall of Qin & Chu–Han Contention: Zhao, Yan & Qi Restored, Xiang Yu's 18 Kingdoms, Zhao Tuo's Nanyue, Wuzhu's Minyue & Liu Bang vs. Xiang Yu",
-    "8 — 23 · 王莽代汉建新：托古改制与西域断绝，北疆匈奴复叛，绿林赤眉起兵": "8–23 CE · Wang Mang's Xin Dynasty: Archaisms, Loss of the Western Regions & Lulin–Chimei Uprisings",
-    "23 — 25 · 绿林赤眉起义与更始政权：绿林军拥立汉宗室刘玄为更始帝入长安，宗室刘秀以大司马徇河北独立发展，赤眉军与陇蜀群雄并起": "23–25 CE · Fall of Xin & Gengshi Regime: Lülin Army Crowns Gengshi Emperor Liu Xuan, Liu Xiu Pacifies Hebei Independently, Chimei Army & Regional Warlords",
+    "8 — 17 · 王莽代汉建新：托古改制与西域断绝，北疆匈奴复叛，黄河改道灾荒四起": "8–17 CE · Wang Mang's Xin Dynasty: Archaisms, Loss of Western Regions, Xiongnu Revolt & Yellow River Floods",
+    "18 — 22 · 绿林赤眉起义燎原：樊崇起赤眉成昌破莽军据青徐鲁南，绿林与南阳舂陵刘氏起兵荆襄": "18–22 CE · Lulin & Red Eyebrows Uprisings Spread: Fan Chong Holds Qing–Xu; Lulin & Chongling Forces Rise in Jing–Xiang",
+    "23 — 24 · 新亡与更始政权：绿林立刘玄灭莽都宛洛旋迁长安；刘秀徇河北诛王郎自立，赤眉西逼，公孙述据蜀、隗嚣起陇右、窦融守河西": "23–24 CE · Fall of Xin & Gengshi Regime: Liu Xuan Kills Wang Mang; Liu Xiu Takes Hebei as Red Eyebrows, Gongsun Shu, Wei Xiao & Dou Rong Rise",
     "848 — 880 · 张议潮归义军收复河西：沙州起义驱逐吐蕃，收复瓜沙等十一州归唐": "848–880 CE · Zhang Yichao's Guiyi Circuit Recovers Hexi: Eleven Prefectures Restored to Tang",
     "881 — 884 · 黄巢攻入长安称帝大齐：黄巢大军渡江破洛阳、入长安建国号大齐，唐僖宗奔蜀，李克用等会诸镇收复长安": "881–884 CE · Huang Chao's Rebellion: Huang Chao Captures Chang'an and Proclaims Great Qi; Emperor Xizong Flees to Shu",
     "885 — 907 · 唐末藩镇彻底裂解：朱温据宣武河南、李克用据河东、王建据西川、杨行密据淮南、钱镠据两浙，唐室仅存关中一隅": "885–907 CE · Late Tang Warlord Fragmentation: Zhu Wen, Li Keyong, Wang Jian, Yang Xingmi & Qian Liu Divide the Realm",
@@ -6778,6 +6847,9 @@ window.EN_LOCALE = {
     "临潢（上京）": "Linhuang (Supreme Capital)",
     "公孙氏（辽东）": "Gongsun Clan (Liaodong)",
     "洛阳 · 长安": "Luoyang & Chang'an",
+    "成昌 · 舂陵（枣阳）": "Chengchang & Chongling (Zaoyang)",
+    "临淄 · 姑臧（武威）": "Linzi & Guzang (Wuwei)",
+    "高平第一城（固原）": "Gaoping First Fort (Guyuan)",
     "下邳（睢宁）": "Xiapi (Suining)",
     "邺（安阳）": "Ye (Anyang)",
     "隆中（襄阳）": "Longzhong (Xiangyang)",
@@ -7175,8 +7247,9 @@ window.EN_LOCALE = {
     "350 — 351 · 冉闵代赵建冉魏：冉闵于邺城灭石鉴建冉魏，后赵残部尚据关陇襄国，与东晋、前凉、代、前燕并立": "350–351 · Ran Min Founds Ran Wei at Ye: Later Zhao Remnants Hold Guanzhong & Xiangguo Alongside Eastern Jin, Former Liang, Dai & Former Yan",
     "351 — 352 · 苻健建前秦：苻健据长安称天王建前秦，与中原冉魏、辽东前燕、河西前凉、代北代国并立": "351–352 · Fu Jian Founds Former Qin at Chang'an: Former Qin in Guanzhong Alongside Ran Wei, Former Yan, Former Liang & Dai",
     "352 — 370 · 前燕灭冉魏入据中原：前秦与前燕东西对峙，东晋北伐争衡": "352–370 · Former Yan Destroys Ran Wei: East–West Standoff Between Former Yan and Former Qin",
-    "385 — 386 · 乞伏国仁建西秦、吕光建后凉：关中后秦与陇西西秦分立，吕光据姑臧建后凉": "385–386 · Qifu Guoren Founds Western Qin & Lü Guang Founds Later Liang Alongside Later Qin and Later Yan",
-    "386 — 397 · 拓跋珪复代建北魏：北魏据代北崛起，与后燕、后秦、西秦、后凉并立": "386–397 · Tuoba Gui Founds Northern Wei in Dai-North Alongside Later Yan, Later Qin, Western Qin & Later Liang",
+    "385 — 386 · 西燕入长安、苻丕保晋阳与西秦后凉分立：慕容冲据长安，后秦据北地，乞伏国仁建西秦，吕光入姑臧": "385–386 · Western Yan Seizes Chang'an, Fu Pi Holds Jinyang Alongside Later Qin, Western Qin & Later Liang",
+    "386 — 394 · 拓跋珪建北魏与关陇并州割据：后秦入长安，前秦苻登据陇东，西燕慕容永都长子据并州": "386–394 · Tuoba Gui Founds Northern Wei Alongside Later Qin, Former Qin in Longdong & Western Yan in Shanxi",
+    "394 — 397 · 后秦灭前秦、后燕灭西燕：前秦与西燕相继败亡，395 年参合陂之战北魏大破后燕": "394–397 · Later Qin Ends Former Qin & Later Yan Ends Western Yan Ahead of the 395 Battle of Canhe Slope",
     "397 — 398 · 秃发乌孤建南凉、段业与沮渠蒙逊建北凉：河西裂为南凉与北凉，北魏南下中原": "397–398 · Founding of Southern Liang at Ledu & Northern Liang in Hexi as Northern Wei Advances South",
     "398 — 399 · 北魏迁都平城称帝：拓跋珪入据中原迁都平城，后燕截为南北两部，河西南凉、北凉并立": "398–399 · Northern Wei Moves Capital to Pingcheng: Later Yan Split in Two Alongside Southern & Northern Liang",
     "399 — 404 · 慕容德据广固建南燕：南燕割据青齐兖，与北魏、后秦、西秦、南凉、北凉、后燕并立": "399–404 · Murong De Founds Southern Yan at Guanggu Alongside Northern Wei, Later Qin, Western Qin, Southern/Northern Liang & Later Yan",

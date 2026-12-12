@@ -198,18 +198,19 @@
     return shortName === 'Warring States' ? 'Warring' : shortName;
   }
 
-  function rankMetaForScore(ctrl, score) {
-    let key = 'title_0';
-    let fallback = '江湖行客 · 不妨多逛逛时间轴';
+  function rankMetaForScore(ctrl, score, variant) {
+    const isEra = variant === 'era';
+    let key = isEra ? 'era_title_0' : 'title_0';
+    let fallback = isEra ? '国子监生 · 不妨多览史志' : '江湖行客 · 不妨多逛逛时间轴';
     if (score >= 85) {
-      key = 'title_850';
-      fallback = '太史令 · 舆图大家';
+      key = isEra ? 'era_title_850' : 'title_850';
+      fallback = isEra ? '翰林学士 · 贯通古今' : '太史令 · 舆图大家';
     } else if (score >= 65) {
-      key = 'title_650';
-      fallback = '职方郎中 · 熟稔疆理';
+      key = isEra ? 'era_title_650' : 'title_650';
+      fallback = isEra ? '翰林编修 · 谙熟兴替' : '职方郎中 · 熟稔疆理';
     } else if (score >= 40) {
-      key = 'title_400';
-      fallback = '州郡从事 · 略通古今';
+      key = isEra ? 'era_title_400' : 'title_400';
+      fallback = isEra ? '翰林检讨 · 略识历代' : '州郡从事 · 略通古今';
     }
     const raw = uiLabel(ctrl, key, fallback);
     const sepIdx = raw.indexOf(' · ');
@@ -220,11 +221,35 @@
     };
   }
 
-  function sealCharsForScore(ctrl, score) {
+  function sealCharsForScore(ctrl, score, variant) {
+    if (variant === 'era') {
+      if (score >= 85) return zhText(ctrl, '翰林学士');
+      if (score >= 65) return zhText(ctrl, '翰林编修');
+      if (score >= 40) return zhText(ctrl, '翰林检讨');
+      return zhText(ctrl, '国子监生');
+    }
     if (score >= 85) return zhText(ctrl, '太史令印');
     if (score >= 65) return zhText(ctrl, '职方郎中');
     if (score >= 40) return zhText(ctrl, '州郡从事');
     return zhText(ctrl, '江湖行客');
+  }
+
+  function formatPosterYear(en, ctrl, y) {
+    const n = Math.round(y);
+    if (en) return n <= 0 ? `${-n || 1} BCE` : `${n} CE`;
+    return zhText(ctrl, n <= 0 ? `前${-n || 1}年` : `${n}年`);
+  }
+
+  function formatPosterSpan(en, ctrl, sY, eY) {
+    if (sY === eY) return formatPosterYear(en, ctrl, sY);
+    if (en) {
+      const s = sY <= 0 ? `${-sY || 1} BCE` : `${sY}`;
+      const e = eY <= 0 ? `${-eY || 1} BCE` : `${eY} CE`;
+      return `${s}–${e}`;
+    }
+    const s = sY <= 0 ? `前${-sY || 1}` : `${sY}`;
+    const e = eY <= 0 ? `前${-eY || 1}` : `${eY}`;
+    return zhText(ctrl, `${s}—${e}年`);
   }
 
   function buildPosterData(ctrl) {
@@ -233,8 +258,61 @@
     const history = Array.isArray(q.history) ? q.history : [];
     const locale = (ctrl && ctrl.locale) || 'zh';
     const en = locale === 'en';
-    const items = [];
+    const variant = q.variant === 'era' ? 'era' : 'locate';
+    const total = Number(q.score) || 0;
+    const roundCount = deck.length || history.length || 5;
+    const maxTotal = roundCount * 20;
+    const rank = rankMetaForScore(ctrl, total, variant);
 
+    if (variant === 'era') {
+      const items = [];
+      for (let i = 0; i < history.length; i++) {
+        const entry = history[i];
+        if (!entry || !entry.dynasty) continue;
+        const d = entry.dynasty;
+        items.push({
+          idx: i + 1,
+          dynKey: d.key || '',
+          dynZh: zhText(ctrl, d.badge || d.title || ''),
+          dynEn: formatDynEn(ctrl, d),
+          startYear: Number(entry.startYear) || d.fromYear,
+          endYear: Number(entry.endYear) || d.toYear,
+          focusYear: Number(entry.focusYear) || d.focusYear || d.fromYear,
+          guessYear: Number(entry.guessYear) || 0,
+          errYears: Math.round(Number(entry.errYears) || 0),
+          dir: Number(entry.dir) || 0,
+          pts: Number(entry.pts) || 0,
+          hintUsed: Boolean(entry.hintUsed),
+        });
+      }
+      const avgErr = items.length
+        ? Math.round(items.reduce((acc, it) => acc + it.errYears, 0) / items.length)
+        : 0;
+      const best = items.length
+        ? items.reduce((a, b) => (b.errYears < a.errYears ? b : a), items[0])
+        : null;
+      const worst =
+        items.length > 1
+          ? items.reduce((a, b) => (b.errYears > a.errYears ? b : a), items[0])
+          : null;
+      return {
+        variant: 'era',
+        locale,
+        en,
+        items,
+        total,
+        maxTotal,
+        roundCount,
+        avgErr,
+        best,
+        worst,
+        sealText: sealCharsForScore(ctrl, total, variant),
+        rankTitle: rank.rankTitle,
+        rankSub: rank.rankSub,
+      };
+    }
+
+    const items = [];
     for (let i = 0; i < history.length; i++) {
       const entry = history[i];
       if (!entry || !entry.settlement) continue;
@@ -255,9 +333,6 @@
       });
     }
 
-    const total = Number(q.score) || 0;
-    const roundCount = deck.length || items.length || 5;
-    const maxTotal = roundCount * 20;
     const avgKm = items.length
       ? Math.round(items.reduce((acc, it) => acc + it.km, 0) / items.length)
       : 0;
@@ -268,9 +343,9 @@
       items.length > 1
         ? items.reduce((a, b) => (b.km > a.km ? b : a), items[0])
         : null;
-    const rank = rankMetaForScore(ctrl, total);
 
     return {
+      variant: 'locate',
       locale,
       en,
       items,
@@ -280,7 +355,7 @@
       avgKm,
       best,
       worst,
-      sealText: sealCharsForScore(ctrl, total),
+      sealText: sealCharsForScore(ctrl, total, variant),
       rankTitle: rank.rankTitle,
       rankSub: rank.rankSub,
     };
@@ -332,7 +407,13 @@
     ctx.fillStyle = '#5d554c';
     ctx.font = `500 15px ${SERIF}`;
     ctx.fillText(
-      en ? '·  Locate Quiz' : zhText(ctrl, '·  舆图寻址小试'),
+      data.variant === 'era'
+        ? en
+          ? '·  Era Guess'
+          : zhText(ctrl, '·  看图断代小试')
+        : en
+          ? '·  Locate Quiz'
+          : zhText(ctrl, '·  舆图寻址小试'),
       48 + bw + 12,
       71
     );
@@ -342,7 +423,13 @@
     ctx.font = `500 13.5px ${SERIF}`;
     const roundZh = data.roundCount === 5 ? '五' : data.roundCount === 10 ? '十' : String(data.roundCount);
     ctx.fillText(
-      en ? `${data.roundCount} Rounds` : zhText(ctrl, `${roundZh}题定疆理`),
+      data.variant === 'era'
+        ? en
+          ? `${data.roundCount} Rounds`
+          : zhText(ctrl, `${roundZh}图断代`)
+        : en
+          ? `${data.roundCount} Rounds`
+          : zhText(ctrl, `${roundZh}题定疆理`),
       702,
       71
     );
@@ -527,51 +614,100 @@
     const ySum = en ? 218 : 208;
     const roundZh =
       data.roundCount === 5 ? '五' : data.roundCount === 10 ? '十' : String(data.roundCount);
-    ctx.font = `500 14px ${SANS}`;
-    const baseText = en
-      ? `Mean Error ${data.avgKm} km`
-      : zhText(ctrl, `${roundZh}题均差 ${data.avgKm} km`);
-    ctx.fillStyle = '#7a7066';
-    ctx.fillText(baseText, 48, ySum);
-    let curX = 48 + ctx.measureText(baseText).width;
-
-    if (data.best) {
-      const sep1 = '  ·  ';
-      ctx.fillStyle = '#9a8f82';
-      ctx.fillText(sep1, curX, ySum);
-      curX += ctx.measureText(sep1).width;
-
-      const isPinpoint = data.best.km <= 50;
-      const bestText = en
-        ? `${isPinpoint ? 'Pinpoint' : 'Best'} ${data.best.dynEn}·${data.best.ancEn} ${data.best.km} km`
-        : zhText(
-            ctrl,
-            `${isPinpoint ? '一针定城' : '最佳'} ${data.best.dynZh}·${data.best.ancZh} ${data.best.km} km`
-          );
-      ctx.font = isPinpoint ? `600 14px ${SANS}` : `500 14px ${SANS}`;
-      ctx.fillStyle = isPinpoint ? '#b5452f' : '#5d554c';
-      ctx.fillText(bestText, curX, ySum);
-      curX += ctx.measureText(bestText).width;
-    }
-
-    if (
-      data.worst &&
-      data.best &&
-      data.worst !== data.best &&
-      data.worst.km >= 180 &&
-      curX < 540
-    ) {
-      const sep2 = '  ·  ';
-      ctx.font = `500 14px ${SANS}`;
-      ctx.fillStyle = '#9a8f82';
-      ctx.fillText(sep2, curX, ySum);
-      curX += ctx.measureText(sep2).width;
-
-      const worstText = en
-        ? `Farthest ${data.worst.dynEn}·${data.worst.ancEn} ${data.worst.km} km`
-        : zhText(ctrl, `最偏 ${data.worst.dynZh}·${data.worst.ancZh} ${data.worst.km} km`);
+    ctx.font = data.variant === 'era' ? `500 15px ${SANS}` : `500 14px ${SANS}`;
+    if (data.variant === 'era') {
+      const baseText = en
+        ? `Mean Error ${data.avgErr} yr`
+        : zhText(ctrl, `${roundZh}题均差 ${data.avgErr} 年`);
       ctx.fillStyle = '#7a7066';
-      ctx.fillText(worstText, curX, ySum, Math.max(80, 695 - curX));
+      ctx.fillText(baseText, 48, ySum);
+      let curX = 48 + ctx.measureText(baseText).width;
+      if (data.best) {
+        const sep1 = '  ·  ';
+        ctx.fillStyle = '#9a8f82';
+        ctx.fillText(sep1, curX, ySum);
+        curX += ctx.measureText(sep1).width;
+        const isExact = data.best.errYears === 0;
+        const yrLbl = formatPosterYear(en, ctrl, data.best.focusYear);
+        const bestText = en
+          ? isExact
+            ? `Exact ${data.best.dynEn} (${yrLbl})`
+            : `Best ${data.best.dynEn} (${yrLbl}) ${data.best.errYears} yr`
+          : zhText(
+              ctrl,
+              isExact
+                ? `正中当期 ${data.best.dynZh}·${yrLbl}`
+                : `最佳 ${data.best.dynZh}·${yrLbl} ${data.best.errYears}年`
+            );
+        ctx.font = isExact ? `600 15px ${SANS}` : `500 15px ${SANS}`;
+        ctx.fillStyle = isExact ? '#b5452f' : '#5d554c';
+        ctx.fillText(bestText, curX, ySum);
+        curX += ctx.measureText(bestText).width;
+      }
+      if (
+        data.worst &&
+        data.best &&
+        data.worst !== data.best &&
+        data.worst.errYears >= 40 &&
+        curX < 540
+      ) {
+        const sep2 = '  ·  ';
+        ctx.font = `500 15px ${SANS}`;
+        ctx.fillStyle = '#9a8f82';
+        ctx.fillText(sep2, curX, ySum);
+        curX += ctx.measureText(sep2).width;
+        const worstText = en
+          ? `Farthest ${data.worst.dynEn} ${data.worst.errYears} yr`
+          : zhText(ctrl, `最偏 ${data.worst.dynZh} ${data.worst.errYears}年`);
+        ctx.fillStyle = '#7a7066';
+        ctx.fillText(worstText, curX, ySum, Math.max(80, 695 - curX));
+      }
+    } else {
+      const baseText = en
+        ? `Mean Error ${data.avgKm} km`
+        : zhText(ctrl, `${roundZh}题均差 ${data.avgKm} km`);
+      ctx.fillStyle = '#7a7066';
+      ctx.fillText(baseText, 48, ySum);
+      let curX = 48 + ctx.measureText(baseText).width;
+
+      if (data.best) {
+        const sep1 = '  ·  ';
+        ctx.fillStyle = '#9a8f82';
+        ctx.fillText(sep1, curX, ySum);
+        curX += ctx.measureText(sep1).width;
+
+        const isPinpoint = data.best.km <= 50;
+        const bestText = en
+          ? `${isPinpoint ? 'Pinpoint' : 'Best'} ${data.best.dynEn}·${data.best.ancEn} ${data.best.km} km`
+          : zhText(
+              ctrl,
+              `${isPinpoint ? '一针定城' : '最佳'} ${data.best.dynZh}·${data.best.ancZh} ${data.best.km} km`
+            );
+        ctx.font = isPinpoint ? `600 14px ${SANS}` : `500 14px ${SANS}`;
+        ctx.fillStyle = isPinpoint ? '#b5452f' : '#5d554c';
+        ctx.fillText(bestText, curX, ySum);
+        curX += ctx.measureText(bestText).width;
+      }
+
+      if (
+        data.worst &&
+        data.best &&
+        data.worst !== data.best &&
+        data.worst.km >= 180 &&
+        curX < 540
+      ) {
+        const sep2 = '  ·  ';
+        ctx.font = `500 14px ${SANS}`;
+        ctx.fillStyle = '#9a8f82';
+        ctx.fillText(sep2, curX, ySum);
+        curX += ctx.measureText(sep2).width;
+
+        const worstText = en
+          ? `Farthest ${data.worst.dynEn}·${data.worst.ancEn} ${data.worst.km} km`
+          : zhText(ctrl, `最偏 ${data.worst.dynZh}·${data.worst.ancZh} ${data.worst.km} km`);
+        ctx.fillStyle = '#7a7066';
+        ctx.fillText(worstText, curX, ySum, Math.max(80, 695 - curX));
+      }
     }
 
     ctx.textAlign = 'right';
@@ -851,7 +987,355 @@
     return { fill: '#b4aa9e', hollow: true, txt: '#a3998e' };
   }
 
-  function drawTimelineStrip(ctx, data) {
+  const POSTER_ERA_SHORT_ZH = {
+    zhanguo: '战',
+    qin: '秦',
+    xihan: '汉',
+    donghan: '汉',
+    sanguo: '三国',
+    xijin: '晋',
+    dongjin: '晋',
+    nanbei: '北',
+    sui: '隋',
+    tang: '唐',
+    wudai: '五',
+    beisong: '宋',
+    nansong: '宋',
+    yuan: '元',
+    ming: '明',
+    qing: '清',
+    roc: '民',
+  };
+
+  function drawEraTimelineSection(ctx, ctrl, data) {
+    const en = data.en;
+    const mx = 48;
+    const my = 234;
+    const mw = 654;
+    const mh = 568;
+
+    ctx.save();
+    roundRectPath(ctx, mx, my, mw, mh, 12);
+    const boxGrad = ctx.createLinearGradient(mx, my, mx, my + mh);
+    boxGrad.addColorStop(0, '#fbf8f1');
+    boxGrad.addColorStop(1, '#f4ede0');
+    ctx.fillStyle = boxGrad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(43, 38, 34, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const padX = 24;
+    const rx = mx + padX;
+    const rw = mw - padX * 2;
+    const segs =
+      ctrl && typeof ctrl._getEraScaleSegments === 'function'
+        ? ctrl._getEraScaleSegments()
+        : [];
+
+    // 1. Unified 17-dynasty ribbon
+    const ribY = my + 20;
+    const ribH = 30;
+    ctx.save();
+    roundRectPath(ctx, rx, ribY, rw, ribH, 7);
+    ctx.fillStyle = '#e3dac8';
+    ctx.fill();
+    ctx.clip();
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      const sx = rx + (seg.startPct / 100) * rw;
+      const sw = ((seg.endPct - seg.startPct) / 100) * rw;
+      const tint = (seg.dynasty && seg.dynasty.tint) || '#826c52';
+      ctx.save();
+      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = tint;
+      ctx.fillRect(sx, ribY, sw, ribH);
+      ctx.restore();
+      if (i > 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.fillRect(sx, ribY, 1, ribH);
+      }
+      if (sw >= 18) {
+        ctx.save();
+        ctx.fillStyle = '#fffaf0';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+        ctx.shadowOffsetY = 1;
+        ctx.shadowBlur = 1;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `600 12px ${SERIF}`;
+        let lbl = en
+          ? formatDynEn(ctrl, seg.dynasty)
+          : zhText(ctrl, seg.dynasty.badge || seg.dynasty.title || '');
+        if (!en && sw < 28 && seg.dynasty && POSTER_ERA_SHORT_ZH[seg.dynasty.key]) {
+          lbl = zhText(ctrl, POSTER_ERA_SHORT_ZH[seg.dynasty.key]);
+        }
+        ctx.fillText(lbl, sx + sw * 0.5, ribY + ribH * 0.5, sw - 4);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(43, 38, 34, 0.16)';
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, rx, ribY, rw, ribH, 7);
+    ctx.stroke();
+
+    const yearToX = (yr) => {
+      if (ctrl && typeof ctrl._eraYearToPct === 'function') {
+        return rx + (ctrl._eraYearToPct(yr) / 100) * rw;
+      }
+      return rx + ((Math.max(-403, Math.min(1949, yr)) + 403) / 2352) * rw;
+    };
+
+    // Boundary ticks beneath ribbon
+    const tickYears = [-403, 25, 581, 907, 1368, 1949];
+    ctx.fillStyle = '#7a7066';
+    ctx.font = `500 12px ${MONO}`;
+    ctx.textBaseline = 'top';
+    for (let t = 0; t < tickYears.length; t++) {
+      const ty = tickYears[t];
+      const tx = yearToX(ty);
+      ctx.textAlign = t === 0 ? 'left' : t === tickYears.length - 1 ? 'right' : 'center';
+      const tLbl =
+        ty <= 0
+          ? en
+            ? `${-ty} BCE`
+            : zhText(ctrl, `前${-ty}`)
+          : String(ty);
+      ctx.fillText(tLbl, tx, ribY + ribH + 5);
+    }
+
+    // 2. Single unified 2,400-year overview track for all 5 rounds
+    const trackY = my + 90;
+    ctx.fillStyle = 'rgba(43, 38, 34, 0.12)';
+    roundRectPath(ctx, rx, trackY - 2, rw, 4, 2);
+    ctx.fill();
+
+    // True spans + error connectors first, then pins on top
+    const pinPositions = data.items.map((it, i) => ({
+      it,
+      i,
+      gx: Math.max(rx + 10, Math.min(rx + rw - 10, yearToX(it.guessYear))),
+    }));
+    const sortedPins = pinPositions.slice().sort((a, b) => a.gx - b.gx);
+    const pinYOffset = new Array(data.items.length).fill(0);
+    let lastPinX = -Infinity;
+    let altStep = 0;
+    for (const p of sortedPins) {
+      if (p.gx - lastPinX < 21) {
+        altStep = (altStep + 1) % 3;
+        pinYOffset[p.i] = altStep === 1 ? -7 : altStep === 2 ? 7 : 0;
+      } else {
+        altStep = 0;
+        pinYOffset[p.i] = 0;
+      }
+      lastPinX = p.gx;
+    }
+
+    for (let i = 0; i < data.items.length; i++) {
+      const it = data.items[i];
+      const sx = yearToX(it.startYear);
+      const ex = yearToX(it.endYear);
+      const gx = pinPositions[i].gx;
+      const py = trackY + pinYOffset[i];
+      const spanX = Math.min(sx, ex);
+      const spanW = Math.max(8, Math.abs(ex - sx));
+
+      if (it.errYears > 0) {
+        const nearX = it.dir < 0 ? sx : ex;
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(184, 50, 42, 0.78)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(gx, py);
+        ctx.lineTo(nearX, trackY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = '#2b2118';
+      roundRectPath(ctx, spanX, trackY - 5, spanW, 10, 3);
+      ctx.fill();
+    }
+
+    for (let i = 0; i < data.items.length; i++) {
+      const it = data.items[i];
+      const gx = pinPositions[i].gx;
+      const py = trackY + pinYOffset[i];
+      const isBest = data.best && it === data.best;
+      if (isBest) {
+        ctx.strokeStyle = 'rgba(184, 50, 42, 0.35)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(gx, py, 12.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#b8322a';
+      ctx.strokeStyle = '#fbf8f1';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(gx, py, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fffaf0';
+      ctx.font = `700 11.5px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(it.idx), gx, py + 0.5);
+    }
+
+    // Legend row directly beneath overview track
+    const legY = my + 117;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#b8322a';
+    ctx.beginPath();
+    ctx.arc(rx + 6, legY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6d645b';
+    ctx.font = `500 12.5px ${SANS}`;
+    const roundMax = data.items.length || data.roundCount || 5;
+    const legGuessLbl = en ? `1–${roundMax} Guess` : zhText(ctrl, `1–${roundMax} 断年`);
+    ctx.fillText(legGuessLbl, rx + 16, legY);
+    const leg1W = ctx.measureText(legGuessLbl).width;
+
+    const txLeg = rx + 16 + leg1W + 22;
+    ctx.fillStyle = '#2b2118';
+    roundRectPath(ctx, txLeg, legY - 3.5, 14, 7, 2);
+    ctx.fill();
+    ctx.fillStyle = '#6d645b';
+    const legSpanLbl = en ? 'Actual Span' : zhText(ctrl, '真实当期');
+    ctx.fillText(legSpanLbl, txLeg + 20, legY);
+    const leg2W = ctx.measureText(legSpanLbl).width;
+
+    const exLeg = txLeg + 20 + leg2W + 22;
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#b8322a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(exLeg, legY);
+    ctx.lineTo(exLeg + 16, legY);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#6d645b';
+    ctx.fillText(en ? 'Error' : zhText(ctrl, '误差'), exLeg + 22, legY);
+
+    ctx.strokeStyle = 'rgba(43, 38, 34, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rx, my + 133);
+    ctx.lineTo(rx + rw, my + 133);
+    ctx.stroke();
+
+    // 3. Spacious 5-row bookplate ledger
+    const rowTop = my + 144;
+    const availH = mh - 152;
+    const rowStep = Math.min(82, Math.floor(availH / Math.max(1, data.items.length)));
+    const rowH = Math.max(46, rowStep - 8);
+    for (let i = 0; i < data.items.length; i++) {
+      const it = data.items[i];
+      const y0 = rowTop + i * rowStep;
+      const isBest = data.best && it === data.best;
+      const ds = dotStyle(it.pts);
+      const spanLbl = formatPosterSpan(en, ctrl, it.startYear, it.endYear);
+      const guessLbl = formatPosterYear(en, ctrl, it.guessYear);
+
+      ctx.fillStyle = isBest
+        ? 'rgba(181, 69, 47, 0.055)'
+        : i % 2 === 0
+          ? 'rgba(255, 253, 248, 0.82)'
+          : 'rgba(255, 253, 248, 0.45)';
+      roundRectPath(ctx, rx - 6, y0, rw + 12, rowH, 8);
+      ctx.fill();
+      ctx.strokeStyle = isBest ? 'rgba(181, 69, 47, 0.24)' : 'rgba(43, 38, 34, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      if (isBest) {
+        ctx.fillStyle = '#b5452f';
+        roundRectPath(ctx, rx - 6, y0 + 10, 3.5, rowH - 20, 2);
+        ctx.fill();
+      }
+
+      // Left numbered circle badge
+      const bx = rx + 20;
+      const by = y0 + rowH * 0.5;
+      if (ds.hollow) {
+        ctx.fillStyle = '#f8f3e8';
+        ctx.beginPath();
+        ctx.arc(bx, by, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ds.fill;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = ds.txt;
+      } else {
+        ctx.fillStyle = ds.fill;
+        ctx.beginPath();
+        ctx.arc(bx, by, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fffaf0';
+      }
+      ctx.font = `700 14px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(it.idx), bx, by + 0.5);
+
+      // Primary title: Dynasty · Span
+      const textX = rx + 46;
+      const textMaxW = rw - 130;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#2b2622';
+      ctx.font = `700 20px ${SERIF}`;
+      const titleStr = en
+        ? `${it.dynEn} · ${spanLbl}`
+        : zhText(ctrl, `${it.dynZh} · ${spanLbl}`);
+      ctx.fillText(titleStr, textX, y0 + Math.round(rowH * 0.41), textMaxW);
+
+      // Secondary metadata: Guess · Error · Hint
+      const subY = y0 + Math.round(rowH * 0.76);
+      ctx.font = `500 15px ${SANS}`;
+      const preText = en ? `Guess ${guessLbl}  ·  ` : zhText(ctrl, `断年 ${guessLbl}  ·  `);
+      ctx.fillStyle = '#6d645b';
+      ctx.fillText(preText, textX, subY);
+      const preW = ctx.measureText(preText).width;
+
+      const isExact = it.errYears === 0;
+      const verdictText = isExact
+        ? en
+          ? 'Exact'
+          : zhText(ctrl, '正中当期')
+        : en
+          ? `${it.errYears} yr ${it.dir < 0 ? 'early' : 'late'}`
+          : zhText(ctrl, `${it.dir < 0 ? '偏早' : '偏晚'} ${it.errYears} 年`);
+      ctx.font = isExact ? `600 15px ${SANS}` : `500 15px ${SANS}`;
+      ctx.fillStyle = isExact ? '#b5452f' : '#5d554c';
+      ctx.fillText(verdictText, textX + preW, subY, Math.max(80, textMaxW - preW));
+      const verW = ctx.measureText(verdictText).width;
+
+      if (it.hintUsed) {
+        const hintText = en ? '  ·  Clue -5' : zhText(ctrl, '  ·  锦囊 -5');
+        ctx.font = `500 14.5px ${SANS}`;
+        ctx.fillStyle = '#8d847a';
+        ctx.fillText(hintText, textX + preW + verW, subY, Math.max(40, textMaxW - preW - verW));
+      }
+
+      // Right round score
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = ds.txt;
+      ctx.font = `700 24px ${SANS}`;
+      ctx.fillText(`+${it.pts}`, rx + rw - 10, by);
+    }
+
+    ctx.restore();
+  }
+
+  function drawTimelineStrip(ctx, data, ctrl) {
     const items = data.items;
     if (!items.length) return;
     const stripX = 48;
@@ -904,10 +1388,24 @@
         ctx.font = data.en
           ? `600 14px ${SERIF}`
           : `600 ${compact ? 15.5 : 13.5}px ${SERIF}`;
-        ctx.fillText(data.en ? it.ancEn : it.ancZh, cx, 758, maxColW);
+        const labelMid =
+          data.variant === 'era'
+            ? formatPosterYear(data.en, ctrl, it.focusYear)
+            : data.en
+              ? it.ancEn
+              : it.ancZh;
+        const labelSub =
+          data.variant === 'era'
+            ? compact
+              ? `${it.errYears}${data.en ? ' yr' : zhText(ctrl, '年')} · +${it.pts}`
+              : `+${it.pts}`
+            : compact
+              ? `${it.km} km · +${it.pts}`
+              : `+${it.pts}`;
+        ctx.fillText(labelMid, cx, 758, maxColW);
         ctx.fillStyle = ds.txt;
         ctx.font = `600 ${compact ? (data.en ? 11.5 : 12) : 11.5}px ${SANS}`;
-        ctx.fillText(compact ? `${it.km} km · +${it.pts}` : `+${it.pts}`, cx, compact ? 782 : 779, maxColW);
+        ctx.fillText(labelSub, cx, compact ? 782 : 779, maxColW);
       }
     } else {
       const colW = stripW / 5;
@@ -972,7 +1470,9 @@
     ctx.fillStyle = '#2b2622';
     ctx.font = `700 20px ${SERIF}`;
     ctx.fillText(
-      uiLabel(ctrl, 'quiz_poster_cta', '测测你在古代能当几品官？'),
+      data.variant === 'era'
+        ? uiLabel(ctrl, 'era_poster_cta', '测测你的历史断代眼力？')
+        : uiLabel(ctrl, 'quiz_poster_cta', '测测你在古代能当几品官？'),
       48,
       divY + 46,
       530
@@ -981,7 +1481,9 @@
     ctx.fillStyle = '#5d554c';
     ctx.font = `400 14px ${SANS}`;
     ctx.fillText(
-      uiLabel(ctrl, 'quiz_poster_sub', '扫码开启五题古地名寻址小试'),
+      data.variant === 'era'
+        ? uiLabel(ctrl, 'era_poster_sub', '扫码体验《江山时序》舆图小试')
+        : uiLabel(ctrl, 'quiz_poster_sub', '扫码开启五题古地名寻址小试'),
       48,
       divY + 76,
       530
@@ -1020,8 +1522,12 @@
     drawParchmentBase(ctx, POSTER_W, POSTER_H, 20);
     drawHeader(ctx, ctrl, data, 102);
     drawHero(ctx, ctrl, data);
-    drawMapSection(ctx, ctrl, data, includeTerrain);
-    drawTimelineStrip(ctx, data);
+    if (data.variant === 'era') {
+      drawEraTimelineSection(ctx, ctrl, data);
+    } else {
+      drawMapSection(ctx, ctrl, data, includeTerrain);
+      drawTimelineStrip(ctx, data, ctrl);
+    }
     drawFooterQR(ctx, ctrl, data);
   }
 
@@ -1036,21 +1542,27 @@
     const tryTerrain = opts.includeTerrain !== false;
     paintCanvas(canvas, ctrl, data, tryTerrain);
 
+    let outCanvas = canvas;
     let dataUrl = '';
     try {
-      dataUrl = canvas.toDataURL('image/png');
+      dataUrl = outCanvas.toDataURL('image/png');
     } catch (_) {
-      // file:// origins taint canvas after drawing a local raster image; fall back to clean vector terrain.
+      // file:// origins taint canvas irreversibly after drawing a local raster image;
+      // allocate a fresh canvas for the clean vector-terrain fallback.
       if (tryTerrain) {
-        paintCanvas(canvas, ctrl, data, false);
+        const cleanCanvas = document.createElement('canvas');
+        cleanCanvas.width = POSTER_W;
+        cleanCanvas.height = POSTER_H;
+        paintCanvas(cleanCanvas, ctrl, data, false);
         try {
-          dataUrl = canvas.toDataURL('image/png');
+          dataUrl = cleanCanvas.toDataURL('image/png');
+          outCanvas = cleanCanvas;
         } catch (__) {
           dataUrl = '';
         }
       }
     }
-    lastRenderState = { canvas, dataUrl, data };
+    lastRenderState = { canvas: outCanvas, dataUrl, data };
     return lastRenderState;
   }
 
@@ -1082,7 +1594,7 @@
       '<div class="quiz-poster-dialog">' +
       '  <div class="quiz-poster-head">' +
       '    <div class="quiz-poster-title-group">' +
-      '      <span id="quiz-poster-kicker" class="mode-pill is-active"></span>' +
+      '      <span id="quiz-poster-kicker" class="quiz-poster-kicker"></span>' +
       '      <h3 id="quiz-poster-modal-title" class="quiz-poster-title"></h3>' +
       '    </div>' +
       '    <button id="act-poster-close" class="icon-close" type="button">' +
@@ -1124,7 +1636,10 @@
     modalRefs.dlBtn.addEventListener('click', () => {
       if (!lastRenderState || !lastRenderState.dataUrl) return;
       const a = document.createElement('a');
-      a.download = `jiangshan-quiz-${lastRenderState.data.total}.png`;
+      a.download =
+        lastRenderState.data && lastRenderState.data.variant === 'era'
+          ? `jiangshan-era-quiz-${lastRenderState.data.total}.png`
+          : `jiangshan-quiz-${lastRenderState.data.total}.png`;
       a.href = lastRenderState.dataUrl;
       document.body.appendChild(a);
       a.click();
@@ -1156,6 +1671,8 @@
       escListenerAttached = true;
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && modalRefs && !modalRefs.root.classList.contains('is-hidden')) {
+          e.preventDefault();
+          e.stopPropagation();
           close();
         }
       });
@@ -1165,7 +1682,10 @@
   }
 
   function applyModalLocale(ctrl, refs, data) {
-    refs.kicker.textContent = uiLabel(ctrl, 'quiz_poster_kicker', '舆图寻址');
+    refs.kicker.textContent =
+      data && data.variant === 'era'
+        ? uiLabel(ctrl, 'era_poster_kicker', '看图断代')
+        : uiLabel(ctrl, 'quiz_poster_kicker', '舆图寻址');
     refs.title.textContent = uiLabel(ctrl, 'quiz_poster_title', '战绩藏书票');
     const closeLbl = uiLabel(ctrl, 'quiz_poster_close', '关闭');
     refs.closeBtn.title = closeLbl;
@@ -1201,7 +1721,7 @@
   function open(ctrl) {
     modalCtrlRef = ctrl;
     return ensurePosterAssets(ctrl).then(() => {
-      if (ctrl && ctrl.challenge && !ctrl.challenge.finished) return null;
+      if (!ctrl || !ctrl.challenge || !ctrl.challenge.finished) return null;
       return renderIntoModal(ctrl);
     });
   }
@@ -1220,7 +1740,19 @@
     if (!modalRefs || !modalRefs.root || modalRefs.root.classList.contains('is-hidden')) {
       return Promise.resolve(null);
     }
-    return ensurePosterAssets(ctrl).then(() => renderIntoModal(ctrl));
+    return ensurePosterAssets(ctrl).then(() => {
+      if (
+        !modalRefs ||
+        !modalRefs.root ||
+        modalRefs.root.classList.contains('is-hidden') ||
+        !ctrl ||
+        !ctrl.challenge ||
+        !ctrl.challenge.finished
+      ) {
+        return null;
+      }
+      return renderIntoModal(ctrl);
+    });
   }
 
   if (typeof window !== 'undefined') {
