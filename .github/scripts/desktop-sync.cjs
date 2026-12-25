@@ -5,7 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const WORKFLOWS = '.github/workflows';
+const FORK_OWNED_PATHS = [
+  '.github/workflows',
+  'README.md',
+  'README_ZH.md',
+];
 
 // Upstream's document, rebuilt after every merge instead of merged (see below).
 const INDEX_HTML = 'index.html';
@@ -26,7 +30,7 @@ function synchronize({ cwd = process.cwd(), env = process.env } = {}) {
   }
   const git = (args, allowed) => command('git', args, allowed);
   const hasMerge = () => fs.existsSync(path.resolve(cwd, git(['rev-parse', '--git-path', 'MERGE_HEAD']).stdout.trim()));
-  const isWorkflow = (file) => file === WORKFLOWS || file.startsWith(`${WORKFLOWS}/`);
+  const isForkOwnedPath = (file) => FORK_OWNED_PATHS.some((ownedPath) => file === ownedPath || file.startsWith(`${ownedPath}/`));
 
   if (git(['status', '--porcelain=v1', '--untracked-files=all']).stdout) {
     throw new Error('Refusing to synchronize a dirty working tree (including untracked files).');
@@ -54,8 +58,8 @@ function synchronize({ cwd = process.cwd(), env = process.env } = {}) {
     git(['config', '--local', 'merge.sync-version.driver', 'node scripts/sync_version.js --merge-driver %O %A %B']);
     const merge = git(['merge', '--no-ff', '--no-commit', upstreamRef], [0, 1]);
     const conflicts = git(['diff', '--name-only', '--diff-filter=U', '-z']).stdout.split('\0').filter(Boolean);
-    // index.html is rebuilt from upstream's document below, so a conflict in it never stops the sync.
-    const businessConflicts = conflicts.filter((file) => !isWorkflow(file) && file !== INDEX_HTML);
+    // index.html is rebuilt from upstream's document below, and fork-owned paths are restored below.
+    const businessConflicts = conflicts.filter((file) => !isForkOwnedPath(file) && file !== INDEX_HTML);
     if (businessConflicts.length) {
       const message = `Upstream synchronization stopped: unresolved business-file conflicts:\n${businessConflicts.map((file) => `- ${JSON.stringify(file)}`).join('\n')}`;
       if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `## Upstream merge conflicts\n\n${businessConflicts.map((file) => `- \`${JSON.stringify(file)}\``).join('\n')}\n`);
@@ -65,12 +69,14 @@ function synchronize({ cwd = process.cwd(), env = process.env } = {}) {
       throw new Error(`Git merge failed without resolvable workflow conflicts:\n${merge.stderr || merge.stdout}`);
     }
 
-    // Restoring the whole tree removes upstream-added workflows as well as
-    // resolving workflow conflicts. The fork's pre-merge tree is authoritative.
-    const baseWorkflows = git(['ls-tree', '-r', '--name-only', '-z', baseSha, '--', WORKFLOWS]).stdout;
-    const indexedWorkflows = git(['ls-files', '-z', '--', WORKFLOWS]).stdout;
-    if (baseWorkflows || indexedWorkflows) {
-      git(['restore', `--source=${baseSha}`, '--staged', '--worktree', '--', WORKFLOWS]);
+    // Restoring fork-owned paths removes upstream additions and resolves their conflicts.
+    // The fork's pre-merge tree is authoritative for every path in this collection.
+    for (const ownedPath of FORK_OWNED_PATHS) {
+      const baseFiles = git(['ls-tree', '-r', '--name-only', '-z', baseSha, '--', ownedPath]).stdout;
+      const indexedFiles = git(['ls-files', '-z', '--', ownedPath]).stdout;
+      if (baseFiles || indexedFiles) {
+        git(['restore', `--source=${baseSha}`, '--staged', '--worktree', '--', ownedPath]);
+      }
     }
     // index.html is upstream's document with generated hashes, never a merge of two markups.
     // This fork changes only two values in it, and scripts/sync_version.js derives both from the
