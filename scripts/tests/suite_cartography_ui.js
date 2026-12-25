@@ -575,9 +575,69 @@ async function runCartographyUiSuite(ctx) {
       assert(
         hasPolAt('s_sui_c', '隋', 93.51, 42.82) &&
           hasPolAt('s_sui_c', '西海等四郡', 99.82, 36.85) &&
+          hasPolAt('s_sui_c', '西海等四郡', 85.53, 38.14) &&
+          hasPolAt('s_sui_c', '西海等四郡', 88.17, 39.02) &&
+          !hasPolAt('s_sui_c', '西海等四郡', 75.99, 39.47) &&
           hasPolAt('s_sui_c', '吐谷浑', 99.2, 34.1) &&
           !hasPolAt('s_sui_c', '吐谷浑', 92.0, 34.0),
-        's_sui_c (609-618 CE): Hami must belong to 隋, Qinghai Lake to 西海等四郡, and Fuyun remnant to southeastern Bayan Har / Hequ ([99.2, 34.1])'
+        's_sui_c (609-618 CE): Hami must belong to 隋, Qinghai Lake & Qiemo/Shanshan ([85.53, 38.14], [88.17, 39.02]) to 西海等四郡 while Kashgar stays outside, and Fuyun remnant to southeastern Bayan Har / Hequ ([99.2, 34.1])'
+      );
+      assert(
+        !hasPolAt('s_sanguo_220', '西域长史府', 89.9, 40.5),
+        's_sanguo_220 (220-221 CE): 西域长史府 is not yet re-established before 222 CE'
+      );
+      for (const sk of ['s_sanguo_221', 's_sanguo_a', 's_sanguo', 's_sanguo_b', 's_sanguo_c', 's_xijin_a', 's_xijin', 's_xijin_a2', 's_xijin_b']) {
+        assert(
+          hasPolAt(sk, '西域长史府', 89.9, 40.5) &&
+            hasPolAt(sk, '西域长史府', 89.19, 42.95) &&
+            hasPolAt(sk, '西域长史府', 82.96, 41.72) &&
+            !hasPolAt(sk, '西域长史府', 79.92, 37.11) &&
+            !hasPolAt(sk, '西域长史府', 75.99, 39.47),
+          `${sk}: Loulan ([89.9, 40.5]), Turpan ([89.19, 42.95]), and Kucha ([82.96, 41.72]) must belong to 西域长史府 while Hotan ([79.92, 37.11]) and Kashgar ([75.99, 39.47]) stay in western 西域诸国`
+        );
+      }
+      for (const sk of ['s_ming_c', 's_ming_c2']) {
+        assert(
+          hasPolAt(sk, '清', 111.65, 40.82) &&
+            hasPolAt(sk, '清', 109.5, 39.8) &&
+            !hasPolAt(sk, '清', 116.4, 39.9) &&
+            !hasPolAt(sk, '清', 109.73, 38.29),
+          `${sk}: Southern Mongolia / Hohhot ([111.65, 40.82]) and Ordos ([109.5, 39.8]) must belong to 清 while Beijing and Yulin stay outside 清`
+        );
+      }
+      assert(
+        hasPolAt('s_qing_a00', '清', 111.65, 40.82) &&
+          hasPolAt('s_qing_a00', '清', 109.5, 39.8) &&
+          !hasPolAt('s_qing_a00', '清', 104.8, 39.0) &&
+          !hasPolAt('s_qing_a00', '大顺', 104.8, 39.0) &&
+          !hasPolAt('s_qing_a00', '大顺', 109.5, 39.8) &&
+          !hasPolAt('s_qing_a00', '大顺', 111.65, 40.82) &&
+          hasPolAt('s_qing_a00', '大顺', 109.73, 38.29) &&
+          hasPolAt('s_qing_a00', '大顺', 106.23, 38.49) &&
+          hasPolAt('s_qing_a00', '大顺', 102.64, 37.93),
+        's_qing_a00 (1644 CE): Ordos and Hohhot must belong to 清, Alxa/Tengger bay ([104.8, 39.0]) stays outside 清 and 大顺, and 大顺 stays south of the Ming Great Wall (Yulin, Ningxia, Wuwei)'
+      );
+      for (const sk of ['s_ming_b0', 's_ming_b', 's_ming_1616', 's_ming_c0', 's_ming_c', 's_ming_c2']) {
+        assert(
+          hasPolAt(sk, '明', 116.4, 39.9) &&
+            hasPolAt(sk, '明', 119.75, 40.0) &&
+            !hasPolAt(sk, '明', 117.93, 40.97) &&
+            !hasPolAt(sk, '明', 120.45, 41.57),
+          `${sk}: Beijing and Shanhaiguan stay in 明 while Chengde ([117.93, 40.97]) and Chaoyang ([120.45, 41.57]) stay north of the Jizhen Great Wall outside 明`
+        );
+      }
+      assert(
+        hasPolAt('s_ming_c', '清', 117.93, 40.97) &&
+          hasPolAt('s_ming_c', '明', 120.72, 40.62) &&
+          hasPolAt('s_ming_c', '明', 121.13, 41.12),
+        's_ming_c (1636-1642 CE): Chengde belongs to 清 while Ningyuan and Jinzhou stay in 明'
+      );
+      assert(
+        hasPolAt('s_ming_c2', '清', 117.93, 40.97) &&
+          hasPolAt('s_ming_c2', '清', 121.13, 41.12) &&
+          hasPolAt('s_ming_c2', '清', 121.13, 41.02) &&
+          hasPolAt('s_ming_c2', '明', 120.72, 40.62),
+        's_ming_c2 (1643 CE, post-Songjin): Chengde, Jinzhou, and Songshan belong to 清 while Ningyuan remains in 明'
       );
       assert(
         hasPolAt('s_tang_a1b', '吐谷浑', 99.82, 36.85) &&
@@ -648,7 +708,7 @@ async function runCartographyUiSuite(ctx) {
         ['s_donghan_c', '东汉', '北匈奴'],
         ['s_donghan', '东汉', '鲜卑'],
         ['s_donghan_d1', '马腾', '鲜卑'],
-        ['s_donghan_d2', '马腾 · 韩遂', '鲜卑'],
+        ['s_donghan_d2', '马腾、韩遂', '鲜卑'],
         ['s_donghan_e1', '曹操', '鲜卑'],
       ]) {
         assert(
@@ -662,7 +722,7 @@ async function runCartographyUiSuite(ctx) {
         );
       }
       // 2) Southern Xiongnu Tributary (南匈奴, 48-214 CE) in Meiji ([111.05, 39.85]) & Wuyuan ([108.27, 41.10]), excluding Lingzhou ([106.28, 38.09])
-      for (const sk of ['s_donghan_b2', 's_donghan_c', 's_donghan', 's_donghan_d1', 's_donghan_d2', 's_donghan_d', 's_donghan_e0', 's_donghan_e1']) {
+      for (const sk of ['s_donghan_b2', 's_donghan_c', 's_donghan', 's_donghan_d1', 's_donghan_d2', 's_donghan_200', 's_donghan_d', 's_donghan_e0', 's_donghan_e1']) {
         assert(
           hasPolAt(sk, '南匈奴', 111.05, 39.85) &&
             hasPolAt(sk, '南匈奴', 108.27, 41.10) &&
@@ -670,6 +730,16 @@ async function runCartographyUiSuite(ctx) {
           `${sk}: Meiji & Wuyuan must belong to 南匈奴 while Lingzhou stays in Central/Hexi administration`
         );
       }
+      // 2b) Battle of Guandu (200-203 CE, s_donghan_200) vs Ye capture (204-207 CE, s_donghan_d)
+      assert(
+        hasPolAt('s_donghan_200', '曹操', 114.001, 34.751) &&
+          hasPolAt('s_donghan_200', '曹操', 116.78, 32.58) &&
+          hasPolAt('s_donghan_200', '袁绍', 114.391, 36.101) &&
+          !hasPolAt('s_donghan_200', '曹操', 114.391, 36.101) &&
+          hasPolAt('s_donghan_200', '孙权', 119.451, 32.201) &&
+          hasPolAt('s_donghan_d', '曹操', 114.391, 36.101),
+        's_donghan_200 (200-203 CE) must keep Ye under Yuan Shao across the Yellow River while Cao Cao holds Guandu & Shouchun and Sun Quan holds Jiangdong, then pass Ye to Cao Cao in s_donghan_d (204-207 CE)'
+      );
       // 3) Riyue Mountain — Linqiang divide & Wang Mang Xihai Commandery (西海郡, 8-23 CE)
       assert(
         hasPolAt('s_xihan_d', '新朝', 100.99, 36.90) && hasPolAt('s_xihan_d', '新朝', 99.85, 36.85),
@@ -762,7 +832,7 @@ async function runCartographyUiSuite(ctx) {
       }
       // De-provincialize modern Gansu Mazongshan ([96.80, 41.80]) & modern Minqin-Tengger spike ([103.90, 39.30]) across Han–Five Dynasties + Ming
       const deProvCoreSet = new Set([
-        '汉', '新朝', '隗嚣', '窦融', '东汉', '马腾', '马腾 · 韩遂', '曹操',
+        '汉', '新朝', '隗嚣', '窦融', '东汉', '马腾', '马腾、韩遂', '曹操',
         '魏', '晋', '汉赵', '前赵', '后赵', '前凉', '前秦', '后凉', '西凉', '北凉',
         '北魏', '西魏', '北周', '隋', '凉（李轨）', '唐', '武周', '吐蕃', '归义军',
         '沙州归义军', '甘州回鹘', '凉州（六谷部）', '明', '哈密卫', '大顺',
@@ -1417,7 +1487,7 @@ async function runCartographyUiSuite(ctx) {
       [{ lng: 123.171, lat: 41.271, year: 229 }, '公孙氏（辽东）'], // Xiangping 229-237 (before 237 Yan title)
       [{ lng: 113.261, lat: 23.131, year: 200 }, '士燮'], // Panyu (Jiaozhou) 189-210
       [{ lng: 113.261, lat: 23.131, year: 211 }, '孙权'], // Panyu submits to Sun Quan 211
-      [{ lng: 103.82, lat: 36.06, year: 208 }, '马腾 · 韩遂'], // Guanlong before Tong Pass
+      [{ lng: 103.82, lat: 36.06, year: 208 }, '马腾、韩遂'], // Guanlong before Tong Pass
       [{ lng: 103.82, lat: 36.06, year: 211 }, '曹操'], // Guanlong after Tong Pass (211)
       [{ lng: 107.021, lat: 33.071, year: 200 }, '张鲁'], // Nanzheng (Hanzhong) 196-214
       [{ lng: 107.021, lat: 33.071, year: 215 }, '曹操'], // Hanzhong taken by Cao Cao (215)
@@ -1972,6 +2042,87 @@ async function runCartographyUiSuite(ctx) {
     assert.strictEqual(cameraPanCalls, 0, 'Pure-territory stepping must not auto-pan camera');
     assert.strictEqual(balloonOpenCalls, 0, 'Pure-territory stepping must not open milestone balloon');
 
+    // Chronicle clicks under hidden #chk-milestones must also suppress #milestone-balloon while keeping activeMilestone
+    {
+      const m755 = tang.milestones.find((m) => m.year === 755);
+      const balloonClasses = new Set(['is-hidden']);
+      const vfClasses = new Set();
+      const savedBalloon = ctrl.milestoneBalloon;
+      const savedLocale = ctrl.locale;
+      const savedId = ctrl._id;
+      const savedUpdateStates = ctrl._updateMilestoneStates;
+      const savedMeasure = ctrl._measureMilestoneBalloonSize;
+      const savedSyncPeek = ctrl._syncMobileChroniclePeek;
+      const savedViewport = {
+        classList: {
+          add: (c) => vfClasses.add(c),
+          remove: (c) => vfClasses.delete(c),
+          contains: (c) => vfClasses.has(c),
+        },
+      };
+      ctrl._id = (id) => (id === 'viewport-frame' ? savedViewport : savedId.call(ctrl, id));
+      ctrl._updateMilestoneStates = () => {};
+      ctrl._measureMilestoneBalloonSize = () => {};
+      ctrl._syncMobileChroniclePeek = () => {};
+      ctrl.milestoneBalloon = {
+        innerHTML: '',
+        classList: {
+          add: (...cs) => cs.forEach((c) => balloonClasses.add(c)),
+          remove: (...cs) => cs.forEach((c) => balloonClasses.delete(c)),
+          contains: (c) => balloonClasses.has(c),
+        },
+        querySelector: () => null,
+      };
+      try {
+        hiddenFlag = true;
+        balloonClasses.delete('is-hidden');
+        vfClasses.add('has-open-milestone-balloon');
+        ctrl.year = 755;
+        ctrl.dynastyIdx = dynasties.indexOf(tang);
+        savedOpenBalloon.call(ctrl, tang, m755, { fromChronicle: true });
+        assert(
+          balloonClasses.has('is-hidden') && !vfClasses.has('has-open-milestone-balloon'),
+          'Chronicle click when #chk-milestones is hidden must keep #milestone-balloon hidden'
+        );
+        assert(
+          ctrl.activeMilestone && ctrl.activeMilestone.milestone === m755,
+          'Chronicle click when #chk-milestones is hidden must still select activeMilestone for list highlight and source'
+        );
+
+        hiddenFlag = false;
+        ctrl.locale = 'zh';
+        savedOpenBalloon.call(ctrl, tang, m755, { fromChronicle: true });
+        assert(
+          !balloonClasses.has('is-hidden') && vfClasses.has('has-open-milestone-balloon'),
+          'Chronicle click when #chk-milestones is visible must open #milestone-balloon'
+        );
+        assert(
+          ctrl.milestoneBalloon.innerHTML.includes('图层 → 重大事件'),
+          'Zh close button tooltip must mention 图层 → 重大事件'
+        );
+        ctrl.locale = 'en';
+        savedOpenBalloon.call(ctrl, tang, m755, { fromChronicle: true });
+        assert(
+          ctrl.milestoneBalloon.innerHTML.includes('Layers → Events'),
+          'En close button tooltip must mention Layers → Events'
+        );
+      } finally {
+        ctrl.milestoneBalloon = savedBalloon;
+        ctrl.locale = savedLocale;
+        ctrl._id = savedId;
+        ctrl._updateMilestoneStates = savedUpdateStates;
+        ctrl._measureMilestoneBalloonSize = savedMeasure;
+        ctrl._syncMobileChroniclePeek = savedSyncPeek;
+        hiddenFlag = true;
+      }
+      assert(
+        appCode.includes('fromChronicle: true') &&
+          appCode.includes('if (!milestonesHidden) {\n            this._frameMilestoneAnchors(') &&
+          appCode.includes('if (!milestonesHidden && ev.coord) this._panToward('),
+        'js/app.js must route chronicle list clicks through fromChronicle and guard framing/panning with !milestonesHidden'
+      );
+    }
+
     visited.length = 0;
     ctrl.year = ctrl.minYear;
     ctrl.startAutoplay();
@@ -2407,6 +2558,60 @@ async function runCartographyUiSuite(ctx) {
       const trackCss = styleCss.match(/#scrubber-track\s*\{[^}]*\}/)?.[0] || '';
       assert(railWrapCss.includes('-webkit-user-select: none'), '#scrubber-rail-wrap must include -webkit-user-select: none');
       assert(trackCss.includes('-webkit-user-select: none'), '#scrubber-track must include -webkit-user-select: none');
+
+      // h. Zoomed timeline panning via tick-strip left-drag and rail right/middle-drag
+      const ticksEl = nodes['scrubber-ticks'];
+      const selectedYear = navCtrl.year;
+      navCtrl._setScrubberView(0.25, 0.75);
+      assert.strictEqual(ticksEl.title, '拖动刻度（或右键/中键拖进度条）平移 · 双击复原', 'Zoomed ticks must advertise pan hint');
+      let vpCmPrevented = false;
+      viewport.handlers.contextmenu({ preventDefault() { vpCmPrevented = true; } });
+      assert.strictEqual(vpCmPrevented, true, 'Zoomed viewport contextmenu must preventDefault for right-drag pan');
+      let vpMmPrevented = false;
+      viewport.handlers.mousedown({ button: 1, preventDefault() { vpMmPrevented = true; } });
+      assert.strictEqual(vpMmPrevented, true, 'Zoomed viewport middle mousedown must preventDefault');
+
+      // Left-drag tick strip pans view naturally without moving selected year
+      viewport.handlers.pointerdown({ pointerId: 31, pointerType: 'mouse', button: 0, clientX: 500, target: ticksEl, cancelable: true, preventDefault() {} });
+      assert(viewport.classList.contains('is-panning'), 'Tick-strip drag must add is-panning class');
+      viewport.handlers.pointermove({ pointerId: 31, pointerType: 'mouse', clientX: 300, cancelable: true, preventDefault() {} });
+      // content.clientWidth = 2000, dx = -200 => start = 0.25 + 0.1 = 0.35
+      checkView(0.35, 0.85, 'Dragging ticks left reveals later dynasties');
+      assert.strictEqual(navCtrl.year, selectedYear, 'Tick-strip pan must preserve selected year');
+      // Clamp to right boundary
+      viewport.handlers.pointermove({ pointerId: 31, pointerType: 'mouse', clientX: -1000, cancelable: true, preventDefault() {} });
+      checkView(0.5, 1, 'Tick-strip pan must clamp to timeline end');
+      viewport.handlers.pointerup({ pointerId: 31 });
+      assert(!viewport.classList.contains('is-panning'), 'Releasing tick-strip pan must clear is-panning class');
+
+      // Right-button and middle-button drag on rail pan without moving year
+      for (const btn of [2, 1]) {
+        navCtrl._setScrubberView(0.25, 0.75);
+        viewport.handlers.pointerdown({ pointerId: 32 + btn, pointerType: 'mouse', button: btn, clientX: 200, target: trackEl, cancelable: true, preventDefault() {} });
+        assert(viewport.classList.contains('is-panning'), `Mouse button ${btn} drag on rail must start pan`);
+        viewport.handlers.pointermove({ pointerId: 32 + btn, pointerType: 'mouse', clientX: 400, cancelable: true, preventDefault() {} });
+        checkView(0.15, 0.65, `Mouse button ${btn} drag right reveals earlier dynasties`);
+        assert.strictEqual(navCtrl.year, selectedYear, `Mouse button ${btn} pan must preserve selected year`);
+        viewport.handlers.pointerup({ pointerId: 32 + btn });
+        assert(!viewport.classList.contains('is-panning'), `Releasing button ${btn} pan must clear is-panning`);
+      }
+
+      // Challenge mode locks pan
+      navCtrl._setScrubberView(0.25, 0.75);
+      navCtrl.challenge = {};
+      viewport.handlers.pointerdown({ pointerId: 35, pointerType: 'mouse', button: 0, clientX: 500, target: ticksEl, cancelable: true, preventDefault() {} });
+      assert(!viewport.classList.contains('is-panning'), 'Challenge mode must lock tick-strip pan');
+      navCtrl.challenge = null;
+
+      // Reset clears pan hint and ignores overview pan
+      nodes['scrubber-rail-wrap'].handlers.dblclick();
+      assert.strictEqual(ticksEl.title, '', 'Resetting timeline to 1× must clear ticks pan hint');
+      viewport.handlers.pointerdown({ pointerId: 36, pointerType: 'mouse', button: 0, clientX: 500, target: ticksEl, cancelable: true, preventDefault() {} });
+      assert(!viewport.classList.contains('is-panning'), 'Overview 1× must ignore tick-strip pan');
+
+      // CSS hooks for zoomed tick-strip drag cursor
+      assert(styleCss.includes('#scrubber-viewport.is-zoomed #scrubber-ticks'), 'style.css must style zoomed #scrubber-ticks');
+      assert(styleCss.includes('#scrubber-viewport.is-panning'), 'style.css must style #scrubber-viewport.is-panning');
     } finally {
       sandbox.document = prevDoc;
       sandbox.setTimeout = saved.st;
@@ -3482,20 +3687,32 @@ async function runCartographyUiSuite(ctx) {
       's_qin_a must keep Fushi (Shangjun), Yunzhong, and Longxi inside Qin while Jiuyuan (Hetao) stays in Xiongnu until Meng Tian (-215 BCE, s_qin_b)'
     );
 
-    // 2. 楚汉之争 (s_qin_chuhan, -206..-202 BCE): 三川郡、颍川郡、东郡、上郡、陇西 in 汉（刘邦）; 云中 in 赵 · 代; 九原 in 匈奴
+    // 2. 楚汉之争 (s_qin_chuhan, -205..-202 BCE): 三川郡、颍川郡、东郡、上郡、陇西 in 汉; 云中 in 赵、代; 九原 in 匈奴
     assert(
-      hasPt('s_qin_chuhan', '汉（刘邦）', 112.451, 34.621) &&
-        hasPt('s_qin_chuhan', '汉（刘邦）', 113.38, 34.79) &&
-        hasPt('s_qin_chuhan', '汉（刘邦）', 113.471, 34.151) &&
-        hasPt('s_qin_chuhan', '汉（刘邦）', 114.311, 34.801) &&
-        hasPt('s_qin_chuhan', '汉（刘邦）', 115.03, 35.76) &&
-        hasPt('s_qin_chuhan', '汉（刘邦）', 110.261, 37.501) &&
-        hasPt('s_qin_chuhan', '汉（刘邦）', 103.861, 35.381) &&
-        hasPt('s_qin_chuhan', '赵 · 代', 111.19, 40.27) &&
+      hasPt('s_qin_chuhan', '汉', 112.451, 34.621) &&
+        hasPt('s_qin_chuhan', '汉', 113.38, 34.79) &&
+        hasPt('s_qin_chuhan', '汉', 113.471, 34.151) &&
+        hasPt('s_qin_chuhan', '汉', 114.311, 34.801) &&
+        hasPt('s_qin_chuhan', '汉', 115.03, 35.76) &&
+        hasPt('s_qin_chuhan', '汉', 110.261, 37.501) &&
+        hasPt('s_qin_chuhan', '汉', 103.861, 35.381) &&
+        hasPt('s_qin_chuhan', '赵、代', 111.19, 40.27) &&
         hasPt('s_qin_chuhan', '匈奴', 109.841, 40.661) &&
         hasPt('s_qin_chuhan', '闽越', 120.66, 28.01) &&
         hasPt('s_qin_chuhan', '南越', 105.851, 21.031),
       's_qin_chuhan must cover Sanchuan (Luoyang, Xingyang), Yingchuan (Yangzhai), Dongjun (Daliang, Puyang), Shangjun (Fushi), Longxi, Yunzhong, Jiuyuan, Dongou, and Jiaozhi'
+    );
+
+    // 2b. 戏下分封 (s_qin_206, -206 BCE): Han confined to Ba-Shu-Hanzhong, Guanzhong in 三秦, Central Plains in 诸侯
+    assert(
+      hasPt('s_qin_206', '汉', 107.02, 33.07) &&
+        hasPt('s_qin_206', '汉', 104.07, 30.67) &&
+        hasPt('s_qin_206', '三秦', 108.71, 34.33) &&
+        !hasPt('s_qin_206', '汉', 108.71, 34.33) &&
+        hasPt('s_qin_206', '诸侯', 112.451, 34.621) &&
+        hasPt('s_qin_206', '三齐', 118.35, 36.82) &&
+        hasPt('s_qin_206', '常山、代', 114.48, 36.61),
+      's_qin_206 (-206 BCE) must confine Han to Ba-Shu-Hanzhong, map Guanzhong as Three Qins, Central Plains as Feudal Kings, Qi as Three Qis, and Zhao-Dai as Changshan & Dai'
     );
 
     // 3. 西汉初 (s_xihan_a -202..-175 BCE; s_xihan_a2 -174..-128 BCE) & 汉武帝北伐南征: 河南地 (朔方) in 匈奴 until -127 BCE; 河西前174归匈奴
@@ -3521,10 +3738,10 @@ async function runCartographyUiSuite(ctx) {
         hasPt('s_xihan_b3a', '汉', 111.28, 23.48) &&
         hasPt('s_xihan_b3a', '闽越', 119.3, 26.08) &&
         !hasPt('s_xihan_b3a', '汉', 109.577, 19.521) &&
-        hasPt('s_xihan_b3a', '西南夷（滇 · 夜郎）', 102.751, 24.671) &&
+        hasPt('s_xihan_b3a', '西南夷（滇、夜郎）', 102.751, 24.671) &&
         hasPt('s_xihan_b3b', '汉', 119.3, 26.08) &&
         hasPt('s_xihan_b3b', '汉', 109.577, 19.521) &&
-        hasPt('s_xihan_b3b', '西南夷（滇 · 夜郎）', 102.751, 24.671) &&
+        hasPt('s_xihan_b3b', '西南夷（滇、夜郎）', 102.751, 24.671) &&
         hasPt('s_xihan_b3', '汉', 102.751, 24.671) &&
         hasPt('s_xihan_b3', '汉', 102.26, 27.89),
       '4-stage Western Han expansion (-111 Nanyue -> -110 Minyue & Hainan -> -109 Southwest Yi/Yizhou -> -108 Wiman Joseon) must match milestones'
@@ -3670,6 +3887,37 @@ async function runCartographyUiSuite(ctx) {
       );
     }
 
+    // Runtime-hydrated target phrases must also stay idempotent without duplicated source keys
+    for (const targetPhrase of ['乾隆', '互動地圖', '仙遊寺', '主幹道', '七星巖']) {
+      assert.strictEqual(
+        conv.toHant(targetPhrase),
+        targetPhrase,
+        `ZH_HANT_CONV.toHant must auto-hydrate idempotency for "${targetPhrase}"`
+      );
+    }
+
+    // Default 采->採, 游->遊, 占->佔 fixes & protected historical exceptions
+    const caiYouZhanPairs = [
+      ['汉武帝采司马迁', '漢武帝採司馬遷'],
+      ['采菊东篱下', '採菊東籬下'],
+      ['采取措施', '採取措施'],
+      ['游牧于额济纳河', '游牧於額濟納河'],
+      ['开展游击战争', '開展游擊戰爭'],
+      ['柴桑游说孙权', '柴桑游說孫權'],
+      ['《滇游日记九》', '《滇遊日記九》'],
+      ['颁占田制', '頒占田制'],
+      ['东占常州、再占杭州', '東佔常州、再佔杭州'],
+      ['采石矶大捷', '采石磯大捷'],
+      ['占城新州港', '占城新州港'],
+      ['马占山江桥抗战', '馬占山江橋抗戰'],
+      ['陆游与长江中下游', '陸游與長江中下游'],
+    ];
+    for (const [hans, expectedHant] of caiYouZhanPairs) {
+      const actual = conv.toHant(hans);
+      assert.strictEqual(actual, expectedHant, `ZH_HANT_CONV.toHant("${hans}") expected "${expectedHant}", got "${actual}"`);
+      assert.strictEqual(conv.toHant(actual), expectedHant, `ZH_HANT_CONV.toHant must stay idempotent on "${actual}"`);
+    }
+
     const prevLocale = ctrl.locale;
     ctrl.locale = 'zh-tw';
     const tangInsp = ctrl.inspect({ year: 741, place: '長安' });
@@ -3805,7 +4053,8 @@ async function runCartographyUiSuite(ctx) {
         hasPrefPt('s_yuan', '亦集乃路', 101.14, 41.76) &&
         hasPrefPt('s_yuan', '播州宣慰司', 106.93, 27.72) &&
         hasPrefPt('s_yuan', '泉州路', 118.681, 24.871) &&
-        hasPrefPt('s_yuan', '汀州路', 117.02, 25.08),
+        hasPrefPt('s_yuan', '汀州路', 116.36, 25.84) &&
+        hasPrefPt('s_yuan', '漳州路', 117.02, 25.08),
       's_yuan_a and s_yuan prefectures must reflect pre-1301 vs post-1301 circuit renamings and cover frontier circuits'
     );
 

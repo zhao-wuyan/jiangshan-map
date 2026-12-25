@@ -12,6 +12,8 @@
   let escHtml = null;
   let SVG_ICONS = null;
 
+  const SHAPE_SIG_WEAK = new WeakMap();
+
   const PLACE_TOPIC_SLUGS = {
     西安: 'xian',
     洛阳: 'luoyang',
@@ -117,28 +119,53 @@
       });
     }
 
-    _resolvePlaceLoreBanner(lng, lat, matchedPass, identityModern, rowsData) {
+    _resolvePlaceLoreBanner(
+      lng,
+      lat,
+      matchedPass,
+      identityModern,
+      rowsData,
+      year = this.year,
+      matchedPassLoc = null
+    ) {
       if (matchedPass) {
+        const loc = matchedPassLoc || this._passLocation(matchedPass, year);
         return {
           badge: this.locale === 'en' ? 'Strategic Pass' : '雄关形胜',
-          tag: (this.locale === 'en' ? matchedPass.rangeEn : matchedPass.rangeZh) || '',
+          tag: (this.locale === 'en' ? loc.rangeEn : loc.rangeZh) || '',
           desc: (this.locale === 'en' ? matchedPass.chokepointEn : matchedPass.chokepointZh) || '',
-          tagEn: matchedPass.rangeEn || '',
+          tagEn: loc.rangeEn || '',
           descEn: matchedPass.chokepointEn || '',
         };
       }
       let bestCity = null;
       let bestKm = 28;
+      const idRoot = identityModern ? String(identityModern).split(/[·/、]/)[0].trim() : '';
+      const modLoc = idRoot ? this._resolveModernLocationAt(lng, lat) : null;
+      const modProv = modLoc && modLoc.modernTitle ? modLoc.modernTitle : '';
+      const matchesIdentityModern = (rawModern) => {
+        if (!rawModern) return false;
+        const cleanMod = this._stripModernProvincePrefix(
+          String(rawModern).replace(/（.*?）|\(.*?\)/g, '').trim(),
+          modProv
+        );
+        const mRoot = cleanMod.split(/[·/、]/)[0].trim();
+        return Boolean(
+          (idRoot &&
+            mRoot &&
+            (mRoot === idRoot ||
+              cleanMod === identityModern ||
+              identityModern.startsWith(mRoot) ||
+              mRoot.startsWith(idRoot))) ||
+            (modProv && modProv.endsWith('市') && mRoot && modProv.startsWith(mRoot))
+        );
+      };
       for (const c of HistoricalAtlasController.CITY_LORE) {
         if (!Array.isArray(c.coord)) continue;
         const km = this.projector.greatCircleKm([lng, lat], c.coord);
-        const modMatch =
-          identityModern &&
-          c.modern &&
-          (c.modern === identityModern ||
-            identityModern.startsWith(c.modern) ||
-            c.modern.startsWith(identityModern)) &&
-          km <= 42;
+        const isSameModern = matchesIdentityModern(c.modern);
+        if (idRoot && !isSameModern && km > 5) continue;
+        const modMatch = isSameModern && km <= 42;
         if (km <= bestKm || (modMatch && km < bestKm + 15)) {
           bestKm = Math.min(bestKm, km);
           bestCity = c;
@@ -155,21 +182,35 @@
         };
       }
 
+      const isSamePlaceNear = (near) =>
+        Boolean(
+          near &&
+            near.km < 25 &&
+            (!idRoot ||
+              near.km <= 5 ||
+              !near.s ||
+              !near.s.modern ||
+              matchesIdentityModern(near.s.modern))
+        );
       const preModRows = rowsData
-        ? rowsData.filter(
-            (r) => r.d && r.d.key !== 'roc' && r.d.key !== 'prc' && r.near && r.near.km < 25
-          )
+        ? rowsData.filter((r) => r.d && r.d.key !== 'roc' && r.d.key !== 'prc' && isSamePlaceNear(r.near))
         : (this.dynasties || [])
             .filter((dyn) => dyn.key !== 'roc' && dyn.key !== 'prc')
             .map((dyn) => ({
               d: dyn,
               near: this._findNearestSettlement(dyn.settlements, lng, lat, 25),
             }))
-            .filter((r) => r.near && r.near.km < 25);
-      const gazHit =
-        HistoricalAtlasController.PLACE_GAZETTEER.find(
-          (g) => Array.isArray(g.coord) && this.projector.greatCircleKm([lng, lat], g.coord) <= 22
-        ) || null;
+            .filter((r) => isSamePlaceNear(r.near));
+      let gazHit = null;
+      let gazHitKm = 22.0001;
+      for (const g of HistoricalAtlasController.PLACE_GAZETTEER) {
+        if (!Array.isArray(g.coord)) continue;
+        const km = this.projector.greatCircleKm([lng, lat], g.coord);
+        if (km >= gazHitKm) continue;
+        if (idRoot && km > 5 && g.modern && !matchesIdentityModern(g.modern)) continue;
+        gazHitKm = km;
+        gazHit = g;
+      }
 
       const isEn = this.locale === 'en';
       const modCompareEn = identityModern
@@ -263,7 +304,12 @@
           const regs = r.regionObjs || [];
           const prefs = r.prefObjs || [];
           for (const p of prefs) addAncName(p.title);
-          const items = [...regs, ...prefs];
+          const seenItemTitles = new Set();
+          const items = [...regs, ...prefs].filter((x) => {
+            if (!x || !x.title || seenItemTitles.has(x.title)) return false;
+            seenItemTitles.add(x.title);
+            return true;
+          });
           if (!items.length && !r.polityHit) continue;
           const remZh = items.length ? `属${items.map((x) => x.title).join('·')}` : `属${r.polityHit}`;
           const dynZh = r.d.title;
@@ -295,7 +341,7 @@
             }
           }
         }
-        if (!roleGroupsZh.length && identityModern && (identityModern === '三沙' || lat <= 18.5)) {
+        if (!roleGroupsZh.length && identityModern && modLoc && modLoc.inModernChina && (identityModern === '三沙' || lat <= 18.5)) {
           roleGroupsZh.push({ dyns: ['现代'], rem: `${identityModern}及南海诸岛海域重镇` });
           roleGroupsEn.push({
             dyns: ['Modern'],
@@ -325,14 +371,42 @@
       };
     }
 
-    _findNearbyPass(lng, lat, maxKm = 32) {
+    _findNearbyPass(lng, lat, maxKm = 32, year = this.year) {
       let best = null;
       let bestKm = maxKm;
-      for (const p of HistoricalAtlasController.STRATEGIC_PASSES) {
-        const km = this.projector.greatCircleKm([lng, lat], p.coord);
+      const passes = HistoricalAtlasController.STRATEGIC_PASSES;
+      const normLoc = (p, src) => ({
+        coord: (src && src.coord) || p.coord,
+        modernZh: (src && src.modernZh) || p.modernZh,
+        modernEn: (src && src.modernEn) || p.modernEn,
+        rangeZh: (src && src.rangeZh) || p.rangeZh,
+        rangeEn: (src && src.rangeEn) || p.rangeEn,
+        align: (src && src.align) || p.align || 'r',
+      });
+      for (const p of passes) {
+        if (
+          (p.appear !== undefined && year < p.appear) ||
+          (p.vanish !== undefined && year >= p.vanish)
+        ) {
+          continue;
+        }
+        const loc = this._passLocation(p, year);
+        const km = this.projector.greatCircleKm([lng, lat], loc.coord);
         if (km <= bestKm) {
           bestKm = km;
-          best = { pass: p, km };
+          best = { pass: p, km, loc };
+        }
+      }
+      if (!best) {
+        for (const p of passes) {
+          const candidates = [normLoc(p, p), ...(p.eraLocations || []).map((e) => normLoc(p, e))];
+          for (const loc of candidates) {
+            const km = this.projector.greatCircleKm([lng, lat], loc.coord);
+            if (km <= bestKm) {
+              bestKm = km;
+              best = { pass: p, km, loc };
+            }
+          }
         }
       }
       return best;
@@ -499,22 +573,53 @@
       const provPrefix = [provStem, provStem.slice(0, 2)].find(
         (p) => p && p.length >= 2 && raw.startsWith(p) && raw.length > p.length + 1
       );
-      return (provPrefix ? raw.slice(provPrefix.length) : raw).replace(/^[·/、\s]+/, '');
+      let res = (provPrefix ? raw.slice(provPrefix.length) : raw).replace(/^[·/、\s]+/, '');
+      if (modernTitle) {
+        const trailMatch = res.match(/（([^）]+)）$/);
+        if (trailMatch) {
+          const inner = trailMatch[1].trim();
+          if (
+            inner === modernTitle ||
+            (provStem && inner === provStem) ||
+            (modernTitle === '蒙古国' && inner === '外蒙古')
+          ) {
+            res = res.slice(0, trailMatch.index).trim();
+          }
+        }
+      }
+      return res;
     }
 
     _resolveModernLocationAt(lng, lat) {
-      for (const prov of this.provinces || []) {
+      const provs = this.provinces || [];
+      for (const prov of provs) {
         if (String(prov.code).includes('_JD')) continue;
         if (prov.rings.some((poly) => MercatorProjector.pointInPolygonRings(lng, lat, poly))) {
           return { modernTitle: prov.title, inModernChina: true };
         }
       }
-      if (lng >= 109.5 && lng <= 118.5 && lat >= 3.5 && lat <= 18.2) {
-        return { modernTitle: '海南省', inModernChina: true };
-      }
       for (const nb of (this.snapshots && this.snapshots.neighbors) || []) {
         if (MercatorProjector.pointInShape(lng, lat, nb.shape)) {
           return { modernTitle: nb.title, inModernChina: false };
+        }
+      }
+      if (lng >= 109.0 && lng <= 118.5 && lat >= 3.4 && lat <= 18.3) {
+        if (this._hainanSouthReefsProvs !== provs) {
+          this._hainanSouthReefsProvs = provs;
+          const hn = provs.find((p) => String(p.code) === '460000');
+          this._hainanSouthReefs = hn
+            ? (hn.rings || []).filter((poly) => poly[0] && poly[0].every(([, y]) => y < 18.2))
+            : [];
+        }
+        const tol2 = 0.55 * 0.55;
+        for (const poly of this._hainanSouthReefs || []) {
+          for (const [x, y] of poly[0]) {
+            const dx = x - lng;
+            const dy = y - lat;
+            if (dx * dx + dy * dy <= tol2) {
+              return { modernTitle: '海南省', inModernChina: true };
+            }
+          }
         }
       }
       return { modernTitle: '', inModernChina: false };
@@ -638,13 +743,31 @@
         const twin = d.settlements.find((s) => s.coord[0] === x && s.coord[1] === y && !offMap(s));
         if (twin) near = { s: twin, km: near.km };
       }
+      const closestModernMatchesNear = (cMod, nMod) => {
+        const cleanRoot = (raw) =>
+          this._stripModernProvincePrefix(
+            String(raw || '').replace(/（.*?）|\(.*?\)/g, '').trim(),
+            loc.modernTitle
+          )
+            .split(/[·/、]/)[0]
+            .trim();
+        const cRoot = cleanRoot(cMod);
+        const nRoot = cleanRoot(nMod);
+        return Boolean(
+          cRoot && nRoot && (cRoot === nRoot || cRoot.includes(nRoot) || nRoot.includes(cRoot))
+        );
+      };
       if (
         d &&
         (d.key === 'roc' || d.key === 'prc') &&
         closest &&
         closest.s &&
         closest.s.modern &&
-        (!near || (near.km > 25 && closest.km + 5 < near.km))
+        (!near ||
+          (near.km > 25 && closest.km + 5 < near.km) ||
+          (closest.km <= 5 &&
+            near.km > closest.km + 8 &&
+            !closestModernMatchesNear(closest.s.modern, near.s.modern)))
       ) {
         const rawMod = String(closest.s.modern).replace(/（.*?）|\(.*?\)/g, '').trim();
         const cleanMod = this._stripModernProvincePrefix(rawMod, loc.modernTitle) || rawMod;
@@ -751,7 +874,11 @@
         const setReg = (...names) => {
           for (const n of names) {
             const found = snap.regions.find((r) => r.title === n);
-            if (found) {
+            if (
+              found &&
+              (MercatorProjector.pointInShape(lng, lat, found.shape) ||
+                this._minVertexDistSq(lng, lat, found.shape) <= 3.5 * 3.5)
+            ) {
               regionObjs.length = 0;
               regionObjs.push(found);
               return true;
@@ -763,7 +890,12 @@
         const nearAnc = near && near.km <= 25 && near.s ? near.s.ancient : '';
         const dynKey = d ? d.key : '';
 
-        if (dynKey === 'sui') {
+        if (
+          (dynKey === 'xihan' || dynKey === 'donghan' || dynKey === 'dongjin') &&
+          ['珠崖郡', '儋耳郡', '朱崖洲'].includes(prefTitle)
+        ) {
+          setReg('交州');
+        } else if (dynKey === 'sui' && (!polity || polity === '隋')) {
           if (
             [
               '蒋州', '润州', '丹阳郡', '毗陵郡', '吴郡', '吴州', '苏州', '余杭郡', '杭州',
@@ -783,7 +915,7 @@
           ) {
             setReg('淮海诸郡');
           }
-        } else if (dynKey === 'tang') {
+        } else if (dynKey === 'tang' && (!polity || polity === '唐')) {
           if (
             [
               '润州', '常州', '苏州', '宣州', '杭州', '越州', '湖州', '睦州',
@@ -802,7 +934,7 @@
           } else if (['振州', '儋州', '琼州', '崖州', '万安州'].includes(prefTitle)) {
             setReg('岭南道');
           }
-        } else if (dynKey === 'wudai') {
+        } else if (dynKey === 'wudai' && polity !== '辽' && polity !== '契丹') {
           if (
             polity === '吴越' ||
             [
@@ -825,7 +957,10 @@
           ) {
             setReg('淮南');
           }
-        } else if (dynKey === 'beisong' || dynKey === 'nansong') {
+        } else if (
+          (dynKey === 'beisong' || dynKey === 'nansong') &&
+          (!polity || /^北?南?宋/.test(polity))
+        ) {
           if (
             [
               '江宁府', '建康府', '太平州', '宣州', '宁国府', '池州', '徽州',
@@ -864,18 +999,28 @@
           }
         }
 
-        if (
+        const fallbackPolities =
+          dynKey === 'sanguo'
+            ? ['魏', '蜀汉', '吴', '刘备', '孙权']
+            : dynKey === 'wudai'
+              ? ['吴', '南唐', '吴越', '前蜀', '后蜀', '南汉', '马楚', '闽', '荆南', '北汉']
+              : [];
+        const canFallbackToNearestRegion =
           regionObjs.length === 0 &&
           polity &&
+          dynKey !== 'zhanguo' &&
           snap.polities &&
           ((snap.polities[0] && polity === snap.polities[0].title) ||
-            ['魏', '蜀', '吴', '南唐', '吴越', '前蜀', '后蜀', '南汉', '楚', '闽', '荆南', '北汉'].includes(
-              polity
-            ))
-        ) {
+            fallbackPolities.includes(polity));
+        if (canFallbackToNearestRegion) {
+          // Only bridge coastal/border slivers (~55 km) within the same polity.
+          const MAX_FALLBACK_D2 = 0.55 * 0.55;
           let bestReg = null;
-          let bestD2 = Infinity;
+          let bestD2 = MAX_FALLBACK_D2;
           for (const reg of snap.regions) {
+            const regAnchor = this._shapeAnchorOrCentroid(reg);
+            const regPol = this._polityAt(regAnchor[0], regAnchor[1], snap);
+            if (regPol && regPol.title !== polity) continue;
             const d2 = this._minVertexDistSq(lng, lat, reg.shape);
             if (d2 < bestD2) {
               bestD2 = d2;
@@ -903,6 +1048,22 @@
      * nearest settlement within the same 25 km "即此地" radius used by the per-dynasty rows, qualifies.
      * A leading province already shown as the modern title is dropped ("湖南岳阳" -> "岳阳").
      */
+    _isSameModernCountry(lngA, latA, coordB) {
+      if (!Array.isArray(coordB)) return true;
+      const locA = this._resolveModernLocationAt(lngA, latA);
+      const locB = this._resolveModernLocationAt(coordB[0], coordB[1]);
+      if (locA.inModernChina !== locB.inModernChina) return false;
+      if (
+        !locA.inModernChina &&
+        locA.modernTitle &&
+        locB.modernTitle &&
+        locA.modernTitle !== locB.modernTitle
+      ) {
+        return false;
+      }
+      return true;
+    }
+
     _resolveModernIdentity(lng, lat, traceLabel, modernTitle, closestOverall) {
       const IDENTITY_KM = 25;
       const labelLower = String(traceLabel || '').toLowerCase();
@@ -910,15 +1071,18 @@
         HistoricalAtlasController.PLACE_GAZETTEER.find(
           (g) =>
             Array.isArray(g.coord) &&
+            this._isSameModernCountry(lng, lat, g.coord) &&
             this.projector.greatCircleKm([lng, lat], g.coord) <= IDENTITY_KM &&
             (this.projector.greatCircleKm([lng, lat], g.coord) <= 3 ||
               (labelLower &&
                 [g.name, ...(g.aliases || [])].some((n) => String(n).toLowerCase() === labelLower)))
         ) || null;
+      const nearSameCountry = Boolean(
+        closestOverall && closestOverall.s && this._isSameModernCountry(lng, lat, closestOverall.s.coord)
+      );
       const isDirectSettlementHit =
-        closestOverall &&
+        nearSameCountry &&
         closestOverall.km <= 3 &&
-        closestOverall.s &&
         closestOverall.s.modern &&
         (!gazHit ||
           !labelLower ||
@@ -932,7 +1096,7 @@
         ? closestOverall.s.modern
         : gazHit && gazHit.modern
           ? gazHit.modern
-          : closestOverall && closestOverall.km <= IDENTITY_KM && closestOverall.s.modern
+          : nearSameCountry && closestOverall.km <= IDENTITY_KM && closestOverall.s.modern
             ? closestOverall.s.modern
             : '';
       return this._stripModernProvincePrefix(raw, modernTitle);
@@ -1200,13 +1364,16 @@
         matchedPassHit && !(closestOverall && closestOverall.km < matchedPassHit.km)
           ? matchedPassHit.pass
           : null;
+      const matchedPassLoc = matchedPass
+        ? matchedPassHit.loc || this._passLocation(matchedPass, this.year)
+        : null;
       const titleMain = matchedPass
         ? this._passName(matchedPass, this.year, this.locale)
         : modernTitle
           ? this.trTerm(modernTitle)
           : this.uiStr('outside_modern', '现代省界外 / 海域');
       const titleSuffix = matchedPass
-        ? ` · ${this.locale === 'en' ? matchedPass.modernEn : '今' + matchedPass.modernZh}`
+        ? ` · ${this.locale === 'en' ? matchedPassLoc.modernEn : '今' + matchedPassLoc.modernZh}`
         : identityModern
           ? ` · ${this.trModernCity(identityModern)}`
           : '';
@@ -1218,7 +1385,7 @@
       if (traceLblText && traceLblText !== titleMain) {
         const extraParts = [];
         if (matchedPass) {
-          extraParts.push(this.locale === 'en' ? matchedPass.modernEn : '今' + matchedPass.modernZh);
+          extraParts.push(this.locale === 'en' ? matchedPassLoc.modernEn : '今' + matchedPassLoc.modernZh);
         } else {
           if (modernTitle && modernTitle !== this.activeTraceLabel) {
             const modTitleStr = this.trTerm(modernTitle);
@@ -1330,7 +1497,9 @@
           lat,
           matchedPass,
           identityModern,
-          rowsData
+          rowsData,
+          this.year,
+          matchedPassLoc
         );
         const hasPlaceIdentity = Boolean(matchedPass || identityModern || this.activeTraceLabel);
         const subParts = [];
@@ -1509,7 +1678,11 @@
                   ? this.trModernCity(near.s.rawModern)
                   : this.trModernCity(rawNearAnc)
                 : this.trTerm(rawNearAnc);
-            if (near.km < 25) {
+            const isDirectNearCity =
+              near.km < 25 &&
+              ((d.key !== 'prc' && d.key !== 'roc') ||
+                this._isSameModernCountry(lng, lat, near.s.coord));
+            if (isDirectNearCity) {
               const directPrefix =
                 d.key === 'prc'
                   ? this.locale === 'en'
@@ -2008,6 +2181,689 @@
           node.classList.add('is-crowded-hidden');
         }
       });
+    }
+
+    _polityPhaseRuns() {
+      if (this._polityRunsCache) return this._polityRunsCache;
+      const runs = [];
+      for (const d of this.dynasties || []) {
+        const phases =
+          Array.isArray(d.phases) && d.phases.length
+            ? d.phases
+            : [{ snap: `s_${d.key}`, until: d.toYear + 1 }];
+        let start = d.fromYear;
+        for (let pi = 0; pi < phases.length; pi++) {
+          const ph = phases[pi];
+          const endY =
+            pi === phases.length - 1
+              ? Math.max(ph.until - 1, this._clampYearToDynasty(d, d.toYear))
+              : ph.until - 1;
+          runs.push({ dynasty: d, from: start, to: endY, snapKey: ph.snap });
+          start = ph.until;
+        }
+      }
+      this._polityRunsCache = runs;
+      return runs;
+    }
+
+    _polityProfileFor(title, year) {
+      if (!title) return null;
+      for (const p of HistoricalAtlasController.POLITY_PROFILES) {
+        if ((p.titles || []).includes(title) && this._polityInRange(p, year)) return p;
+      }
+      return null;
+    }
+
+    _resolvePolity(title, year) {
+      const prof = this._polityProfileFor(title, year);
+      if (prof) return { ...prof, curated: true };
+      // Uncurated regimes (warlords, short-lived rivals) get the contiguous span in which the
+      // title is drawn on the map around `year`.
+      const runs = this._polityPhaseRuns().filter((r) => {
+        const snap = this.snapshots && this.snapshots[r.snapKey];
+        return snap && (snap.polities || []).some((p) => p.role !== 'neighbor' && p.title === title);
+      });
+      let from = year;
+      let to = year;
+      const hit = runs.find((r) => year >= r.from && year <= r.to);
+      if (hit) {
+        from = hit.from;
+        to = hit.to;
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (const r of runs) {
+            if (r.from < from && r.to >= from - 1) {
+              from = r.from;
+              grew = true;
+            }
+            if (r.to > to && r.from <= to + 1) {
+              to = r.to;
+              grew = true;
+            }
+          }
+        }
+      }
+      const bare = title.replace(/[（(][^）)]*[）)]/g, '').trim();
+      const inner = (title.match(/[（(]([^）)]*)[）)]/) || [])[1] || '';
+      const stopKws = new Set([
+        '北方', '河北', '江东', '荆州', '益州', '荆益', '荆扬', '交州', '兖豫', '幽州', '冀州', '凉州',
+        '关陇', '汉中', '辽东', '西州', '湖南', '云南', '关中', '浙江', '河东', '内附', '日占', '荷占',
+        '德租', '英租', '俄租', '日军侵占', '沙俄侵占', '孤悬坚守', '总制院辖', '驻藏大臣', '两广统一',
+        '自治', '苏控', '北洋政府', '西南各系', '甘宁青',
+      ]);
+      const oneCharKws = {
+        周: ['周威烈王', '周安王', '周室', '东周', '洛邑'],
+        宋: ['宋国', '灭宋', '商丘'],
+        鲁: ['鲁国', '曲阜', '邹邑'],
+        越: ['越王', '越国', '灭越'],
+        蜀: ['灭蜀', '蜀郡', '巴、蜀'],
+        巴: ['灭巴', '巴、蜀', '巴郡'],
+        代: ['代王', '奔代'],
+        赵: ['赵王', '灭赵', '井陉'],
+        齐: ['齐王', '田横', '韩信'],
+        燕: ['燕王', '臧荼', '灭赵'],
+        晋: ['司马炎', '代魏建晋', '三国归晋', '王濬'],
+        元: ['大元', '元大都', '元军', '伯颜', '崖山'],
+        清: ['大清', '皇太极', '松锦', '入关'],
+      };
+      const uncuratedExtraKws = {
+        绿林军: ['绿林', '舂陵', '昆阳', '更始'],
+        赤眉军: ['赤眉', '刘盆子', '成昌', '崤底'],
+        隗嚣: ['隗嚣', '高平', '陇右', '窦融', '刘秀'],
+        窦融: ['窦融', '河西', '高平', '隗嚣', '刘秀'],
+        马腾: ['董卓', '长安', '凉州'],
+        刘表: ['荆州', '隆中对', '赤壁', '三顾茅庐'],
+        '刘繇 · 孙氏': ['孙策', '江东'],
+        '唐、岐': ['李茂贞', '关中', '藩镇'],
+        清源军: ['留从效', '陈洪进', '南唐', '纳土归宋'],
+        方国珍: ['方国珍', '张士诚', '集庆'],
+        陈友定: ['陈友定', '北伐', '统一江南'],
+        '威海卫（英租）': ['强租', '胶州湾'],
+        '九龙新界（英租）': ['新界', '强租'],
+        '晋系（阎锡山）': ['南北军阀'],
+        西北诸马: ['南北军阀', '直皖战争'],
+        '新疆（杨增新）': ['南北军阀'],
+        西南川滇黔桂各系: ['护法', '直皖战争', '广州', '孙中山'],
+        '川滇黔军阀（刘湘、唐继尧）': ['南北军阀'],
+      };
+      const bareTokens = bare.split(/[·/、\s]+/);
+      const parts = [
+        bare,
+        ...bareTokens,
+        ...(!inner ? bareTokens.flatMap((t) => oneCharKws[t] || []) : []),
+        ...inner.split(/[·/、\s]+/),
+        ...(!inner ? oneCharKws[bare] || [] : []),
+        ...(uncuratedExtraKws[title] || []),
+      ];
+      const keywords = [
+        ...new Set(
+          [title, ...parts]
+            .map((s) => s.trim())
+            .filter((s) => s.length >= 2 && !stopKws.has(s) && !/^\d/.test(s))
+        ),
+      ];
+      return { key: `t:${title}@${from}`, zh: title, en: '', titles: [title], from, to, keywords, curated: false };
+    }
+
+    _polityStages(desc) {
+      const [mf, mt] = this._polityWindow(desc);
+      const stages = [];
+      let lastPols = null;
+      let lastSig = null;
+      const sigOf = (list) =>
+        list
+          .map((p) => {
+            const sh = p && p.shape;
+            if (!sh || typeof sh !== 'object') return String(sh);
+            let s = SHAPE_SIG_WEAK.get(sh);
+            if (s === undefined) {
+              s = JSON.stringify(sh);
+              SHAPE_SIG_WEAK.set(sh, s);
+            }
+            return s;
+          })
+          .join('\x1f');
+      for (const r of this._polityPhaseRuns()) {
+        if (r.to < mf || r.from > mt) continue;
+        const snap = this.snapshots && this.snapshots[r.snapKey];
+        const pols = this._polityPolsInSnap(desc, snap);
+        if (!pols.length) {
+          lastPols = null;
+          lastSig = null;
+          continue;
+        }
+        const from = Math.max(r.from, mf);
+        const to = Math.min(r.to, mt);
+        if (lastPols && stages.length) {
+          const sameShapeRef =
+            pols.length === lastPols.length &&
+            pols.every((p, i) => p && lastPols[i] && p.shape === lastPols[i].shape);
+          if (sameShapeRef) {
+            stages[stages.length - 1].to = to;
+            continue;
+          }
+          const prevSig = lastSig !== null ? lastSig : (lastSig = sigOf(lastPols));
+          const curSig = sigOf(pols);
+          if (curSig === prevSig) {
+            stages[stages.length - 1].to = to;
+            lastPols = pols;
+            continue;
+          }
+          lastPols = pols;
+          lastSig = curSig;
+        } else {
+          lastPols = pols;
+          lastSig = null;
+        }
+        stages.push({ from, to, snapKey: r.snapKey, title: pols[0].title, caption: snap.caption || '' });
+      }
+      return stages;
+    }
+
+    _polityEvents(desc) {
+      const [rawMf, rawMt] = this._polityWindow(desc);
+      const mf = desc.curated ? rawMf : rawMf - 1;
+      const mt = desc.curated ? rawMt : rawMt + 1;
+      const kws = (desc.keywords || []).filter(Boolean);
+      if (!kws.length) return [];
+      const excl = (desc.excludeKeywords || []).filter(Boolean);
+      const matches = (text) => {
+        let s = String(text || '');
+        for (const ex of excl) s = s.split(ex).join('');
+        return kws.some((k) => s.includes(k));
+      };
+      const out = [];
+      const seen = new Set();
+      for (const d of this.dynasties || []) {
+        for (const m of d.milestones || []) {
+          if (m.year < mf || m.year > mt || !matches(m.headline)) continue;
+          const sig = `${m.year}:${m.headline.slice(0, 12)}`;
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          out.push({ year: m.year, dynasty: d, milestone: m, coord: m.coord || null });
+        }
+      }
+      for (const e of HistoricalAtlasController.PLACE_LANDMARK_EVENTS) {
+        if (e.year < mf || e.year > mt || !matches(e.zh)) continue;
+        const sig = `${e.year}:${e.site || ''}`;
+        if (seen.has(sig)) continue;
+        if (
+          out.some(
+            (x) =>
+              x.year === e.year &&
+              x.coord &&
+              e.coord &&
+              Math.hypot(x.coord[0] - e.coord[0], x.coord[1] - e.coord[1]) < 0.6
+          )
+        ) {
+          continue;
+        }
+        seen.add(sig);
+        const d = (this.dynasties || []).find((x) => x.key === e.dynastyKey) || null;
+        out.push({ year: e.year, dynasty: d, landmark: e, coord: e.coord || null });
+      }
+      out.sort((a, b) => a.year - b.year);
+      return out;
+    }
+
+    openPolity(title, opts = {}) {
+      this._clearCorridor({ renderLegend: false });
+      if (this.activePerson && typeof this.closeGenealogyCard === 'function') {
+        this.closeGenealogyCard({ skipMilestoneRestore: true });
+      }
+      this._scheduleUrlSync();
+      const desc = this._resolvePolity(title, this.year);
+      const cur = this.dynasties[this.dynastyIdx];
+      const snap = this.snapshots[this._resolveSnapKey(cur, this.year)] || this.lastRenderedSnap;
+      if (this.paneCollapsed) this.toggleChroniclePane(false);
+      // The open event balloon would sit on top of the realm being focused.
+      if (this.activeMilestone && this.milestoneBalloon) this.closeMilestoneBalloon();
+      if (!desc.curated && this._isEraMainPolity(title, cur)) {
+        // The era's own regime: its "profile" is the era overview, so focus the map instead.
+        if (this.activePolity) this.closePolity();
+        // On phones the bottom sheet would hide the very realm being focused.
+        if (this._isMobileViewport() && this.mobileChronicleOpen) this.toggleMobileChronicle(false);
+        this.eraFocus = { dynastyKey: cur.key };
+        if (opts.zoom !== false) this._zoomToPolity(title, snap);
+        this._pinChroniclePaneTop(() => !this.activePolity);
+        this._setPolityFocus(null);
+        this._lastLegendKey = null;
+        if (this.lastRenderedSnap) this._renderLegendBox(this.lastRenderedSnap);
+        if (!this._isLoreDetailLoaded()) {
+          this._ensureLoreDetail().then(() => {
+            if (
+              this._isLoreDetailLoaded() &&
+              this.eraFocus &&
+              cur &&
+              this.eraFocus.dynastyKey === cur.key &&
+              !this.activePolity
+            ) {
+              this.openPolity(title, { ...opts, zoom: false });
+            }
+          });
+        }
+        return null;
+      }
+      this.eraFocus = null;
+      // An embed has no chronicle pane, so never open the mobile bottom sheet over the map.
+      if (!this.embed && this._isMobileViewport() && !this.mobileChronicleOpen) this.toggleMobileChronicle(true);
+      const pol = this._polityPolsInSnap(desc, snap)[0];
+      desc.tint = (pol && pol.tint) || '';
+      desc.role = (pol && pol.role) || '';
+      this.activePolity = desc;
+      if (this.embed) this._syncEmbedBadge();
+      if (pol && opts.zoom !== false) this._zoomToPolity(pol.title, snap);
+      if (cur) this._renderChroniclePane(cur);
+      this._pinChroniclePaneTop(() => this.activePolity === desc);
+      this._setPolityFocus(null);
+      this._lastLegendKey = null;
+      if (this.lastRenderedSnap) this._renderLegendBox(this.lastRenderedSnap);
+      if (!this._fullSnapshotsLoaded) {
+        this._ensureFullSnapshots().then(() => {
+          const c = this.dynasties[this.dynastyIdx];
+          if (this.activePolity === desc && c && this._fullSnapshotsLoaded) {
+            const freshSnap = this.snapshots[this._resolveSnapKey(c, this.year)] || this.lastRenderedSnap;
+            const freshPol = this._polityPolsInSnap(desc, freshSnap)[0];
+            if (freshPol) {
+              desc.tint = freshPol.tint || desc.tint;
+              desc.role = freshPol.role || desc.role;
+            }
+            if (!desc.curated) {
+              const refreshed = this._resolvePolity(title, this.year);
+              if (refreshed) {
+                desc.from = refreshed.from;
+                desc.to = refreshed.to;
+              }
+            }
+            this._renderChroniclePane(c);
+          }
+        });
+      }
+      if (!this._isLoreDetailLoaded()) {
+        this._ensureLoreDetail().then(() => {
+          if (this._isLoreDetailLoaded() && this.activePolity === desc) {
+            this.openPolity(title, { ...opts, zoom: false });
+          }
+        });
+      }
+      return desc;
+    }
+
+    openPolityByKey(key) {
+      const k = String(key || '').trim().toLowerCase();
+      const prof = HistoricalAtlasController.POLITY_PROFILES.find(
+        (p) => p.key === k || p.zh === key || String(p.en).toLowerCase() === k
+      );
+      if (!prof) {
+        if (!this._isLoreDetailLoaded()) {
+          return this._ensureLoreDetail().then(() =>
+            this._isLoreDetailLoaded() ? this.openPolityByKey(key) : null
+          );
+        }
+        return null;
+      }
+      const go = () => {
+        const desc = { ...prof, curated: true };
+        let y = this.year;
+        const curSnap = this.snapshots[this._resolveSnapKey(this.dynasties[this.dynastyIdx], y)];
+        if (!this._polityInRange(desc, y) || !this._polityPolsInSnap(desc, curSnap).length) {
+          const stages = this._polityStages(desc);
+          const st = stages.find((s) => s.to >= desc.from) || stages[0];
+          y = st ? Math.max(st.from, Math.min(desc.from, st.to)) : desc.from;
+          this.jumpToYear(y);
+        }
+        const snap = this.snapshots[this._resolveSnapKey(this.dynasties[this.dynastyIdx], this.year)];
+        const pol = this._polityPolsInSnap(desc, snap)[0];
+        return this.openPolity(pol ? pol.title : prof.titles[0]);
+      };
+      if (this._fullSnapshotsLoaded) return go();
+      return this._ensureFullSnapshots().then(go);
+    }
+
+    _uncuratedPolityMeta(desc, eraName, name, span) {
+      const zh = desc.zh || '';
+      if (/[（(](?:德租|英租|俄租|法租|租借)[）)]/.test(zh)) {
+        return {
+          seatZh: `${eraName} · 近代租借地`,
+          seatEn: `Leased territory (${eraName})`,
+          summaryZh: `「${zh}」为${eraName}时期列强强租之地，地图上可见于 ${span}。下方列出其辖境变迁与相关史事。`,
+          summaryEn: `${name} was a foreign-leased territory drawn on the map during ${eraName} (${span}). Its mapped stages and related events are listed below.`,
+        };
+      }
+      if (/[（(](?:日占|荷占|日军侵占|沙俄侵占)[）)]/.test(zh)) {
+        return {
+          seatZh: `${eraName} · 被占地区`,
+          seatEn: `Occupied territory (${eraName})`,
+          summaryZh: `「${zh}」为${eraName}时期被外力侵占或割占的地区，地图上可见于 ${span}。下方列出其范围变化与相关史事。`,
+          summaryEn: `${name} represents territory under foreign occupation on the map during ${eraName} (${span}). Its mapped stages and related events are listed below.`,
+        };
+      }
+      if (desc.role === 'protectorate' && /自治/.test(zh)) {
+        return {
+          seatZh: `${eraName} · 边疆自治地区`,
+          seatEn: `Autonomous frontier (${eraName})`,
+          summaryZh: `「${zh}」为${eraName}时期的边疆自治地区，地图上可见于 ${span}。下方列出其范围变迁与相关史事。`,
+          summaryEn: `${name} appears as an autonomous frontier region on the map during ${eraName} (${span}). Its mapped stages and related events are listed below.`,
+        };
+      }
+      if (desc.role === 'protectorate' && /破敌/.test(zh)) {
+        return {
+          seatZh: `${eraName} · 域外战事标注`,
+          seatEn: `External campaign (${eraName})`,
+          summaryZh: `「${zh}」为${eraName}时期的域外战事标注，地图上可见于 ${span}。下方列出相关史事。`,
+          summaryEn: `${name} marks an external military campaign on the map during ${eraName} (${span}). Related events are listed below.`,
+        };
+      }
+      if (desc.role === 'protectorate') {
+        return {
+          seatZh: `${eraName} · 边疆辖区`,
+          seatEn: `Frontier jurisdiction (${eraName})`,
+          summaryZh: `「${zh}」为${eraName}时期设置的边疆辖区或都护机构，地图上可见于 ${span}。下方列出其辖境变迁与相关史事。`,
+          summaryEn: `${name} was a frontier jurisdiction or protectorate drawn on the map during ${eraName} (${span}). Its territorial stages and related events are listed below.`,
+        };
+      }
+      return {
+        seatZh: `${eraName} · 并立政权`,
+        seatEn: `Regime within ${eraName}`,
+        summaryZh: `「${zh}」为${eraName}时期并立的政权之一，地图上可见于 ${span}。下方列出其疆域变迁与相关史事。`,
+        summaryEn: `${name} is one of the regimes drawn on the map during ${eraName} (${span}). Its territorial stages and related events are listed below.`,
+      };
+    }
+
+    _polityRulerLabel(desc, en) {
+      const k = desc && desc.key;
+      if (k === 'taiwan_dutch' || k === 'manchukuo' || k === 'jp_occupied_china') {
+        return en ? 'Authority' : this._zh('统治');
+      }
+      if (
+        k === 'xiyu_duhufu' ||
+        k === 'anxi_duhufu' ||
+        k === 'anbei_duhufu' ||
+        k === 'andong_duhufu' ||
+        k === 'beiting_duhufu'
+      ) {
+        return en ? 'Governors' : this._zh('历任');
+      }
+      if (
+        k === 'beiyang_wanxi' ||
+        k === 'beiyang_zhixi' ||
+        k === 'beiyang_fengxi' ||
+        k === 'guangzhou_gov' ||
+        k === 'shanganning' ||
+        k === 'guiyijun' ||
+        k === 'qingyuanjun' ||
+        k === 'wupingjun' ||
+        k === 'jinghai_jiaozhou' ||
+        k === 'liangzhou_liugu' ||
+        k === 'shixie' ||
+        k === 'liuzhang' ||
+        k === 'liubiao' ||
+        k === 'yuanshao' ||
+        k === 'zhanglu' ||
+        k === 'gongsun_liaodong'
+      ) {
+        return en ? 'Leaders' : this._zh('主政');
+      }
+      return en ? 'Rulers' : this._zh('帝系');
+    }
+
+    _renderPolityPane(dynasty) {
+      const desc = this.activePolity;
+      const en = this.locale === 'en';
+      const setText = (id, text) => {
+        const el = this._id(id);
+        if (el) el.textContent = text;
+      };
+      const pane = this._id('chronicle-pane');
+      if (pane) {
+        if (pane.classList) pane.classList.add('is-polity-mode');
+        if (pane.style && pane.style.setProperty && desc.tint) {
+          pane.style.setProperty('--dynasty-accent', desc.tint);
+        }
+      }
+      const name = en ? desc.en || this.trTerm(desc.zh) : this._zh(desc.zh);
+      const eraName = this.dynastyName(dynasty);
+      const span = `${this.formatYear(desc.from, true)} — ${this.formatYear(desc.to, true)}`;
+      const fallbackMeta = desc.curated ? null : this._uncuratedPolityMeta(desc, eraName, name, span);
+      setText('dynasty-title', name);
+      const titleEl = this._id('dynasty-title');
+      if (titleEl && titleEl.classList) titleEl.classList.toggle('is-long', name.length > (en ? 18 : 4));
+      setText('dynasty-span', desc.curated ? span : `${span}${en ? ' (on map)' : '（图中所见）'}`);
+      // Uncurated regimes have no verified capital; label the row as the era instead.
+      const seatText = desc.curated
+        ? en
+          ? desc.seatEn || desc.seatZh || ''
+          : this._zh(desc.seatZh || '')
+        : en
+          ? fallbackMeta.seatEn
+          : this._zh(fallbackMeta.seatZh);
+      setText('txt-seat-label', desc.curated ? this.uiStr('capital_k', '都城') : en ? 'Era' : this._zh('时代'));
+      setText('dynasty-seat', seatText);
+      const seatRow = this._id('dynasty-seat-row');
+      if (seatRow && seatRow.classList) seatRow.classList.toggle('is-hidden', !seatText);
+      setText(
+        'dynasty-summary',
+        desc.curated
+          ? en
+            ? desc.summaryEn
+            : this._zh(desc.summaryZh)
+          : en
+            ? fallbackMeta.summaryEn
+            : this._zh(fallbackMeta.summaryZh)
+      );
+      setText(
+        'txt-milestones-heading',
+        en ? 'Related Events' : this._zh('相关大事')
+      );
+
+      const back = this._id('polity-backbar');
+      if (back) {
+        back.textContent = en ? `← ${eraName} overview` : this._zh(`← 返回${eraName}全景`);
+        if (back.classList) back.classList.remove('is-hidden');
+        if (!back._polityBound && back.addEventListener) {
+          back._polityBound = true;
+          back.addEventListener('click', () => this.closePolity());
+        }
+      }
+
+      const stages = this._polityStages(desc);
+      const polityMonarchs = this._getPolityMonarchs(desc);
+      const rulers = polityMonarchs.length ? '' : this._polityRulers(desc);
+      const extra = this._id('polity-extra');
+      if (extra) {
+        let html = '';
+        if (rulers) {
+          html += `<div class="polity-row"><span class="seat-tag">${escHtml(this._polityRulerLabel(desc, en))}</span><span class="polity-rulers">${escHtml(rulers)}</span></div>`;
+        }
+        if (stages.length) {
+          const chips = stages
+            .map(
+              (s, i) =>
+                `<button type="button" class="polity-stage-chip" data-idx="${i}" title="${escHtml(this.trTerm(s.caption))}">${escHtml(this.formatYear(s.from, true))}${s.to > s.from ? `–${escHtml(this.formatYear(s.to, true))}` : ''}</button>`
+            )
+            .join('');
+          html += `<div class="polity-row polity-stages-row"><span class="seat-tag">${en ? 'Territory' : this._zh('疆域')}</span><span class="polity-stages">${chips}</span></div>`;
+        }
+        extra.innerHTML = html;
+        if (extra.classList) extra.classList.toggle('is-hidden', !html);
+        if (extra.querySelectorAll) {
+          extra.querySelectorAll('.polity-stage-chip').forEach((btn) => {
+            const st = stages[Number(btn.dataset.idx)];
+            if (!st) return;
+            btn.addEventListener('pointerenter', (e) => {
+              if (e.pointerType !== 'touch') this._previewStageGhost(st.snapKey);
+            });
+            btn.addEventListener('pointerleave', (e) => {
+              if (e.pointerType !== 'touch') this._clearPreviewGhost();
+            });
+            btn.addEventListener('click', () => {
+              this.stopAutoplay();
+              // Stages may begin before the formal founding (matchFrom); land on the founding year when possible.
+              this.jumpToYear(desc.from <= st.to ? Math.max(st.from, desc.from) : st.from);
+              const s = this.snapshots[st.snapKey];
+              if (s) this._zoomToPolity(st.title, s);
+            });
+          });
+        }
+      }
+      this._polityStagesCache = stages;
+      const [winFrom, winTo] = this._polityWindow(desc);
+      this._renderMonarchSection(polityMonarchs, {
+        scopeKey: `polity:${desc.key || desc.zh}`,
+        toYear: winTo,
+        clampFn: (y) => Math.max(winFrom, Math.min(winTo, y)),
+        labelZh: this._polityMonarchLabel(desc),
+      });
+
+      const ul = this._id('milestone-list');
+      if (ul) {
+        ul.innerHTML = '';
+        this._lastHighlightedMilestoneKey = null;
+        const events = this._polityEvents(desc);
+        this._polityEventsCache = events;
+        for (const ev of events) {
+          const li = document.createElement('li');
+          const yrLabel = en ? this.formatYear(ev.year) : `${ev.year <= 0 ? '前' + -ev.year : ev.year} 年`;
+          const text = ev.milestone
+            ? this.milestoneHeadline(ev.dynasty, ev.milestone)
+            : en
+              ? ev.landmark.en || ev.landmark.zh
+              : this._zh(ev.landmark.zh);
+          li.innerHTML = `<span class="ev-yr">${yrLabel}</span><span>${text}</span>`;
+          li.addEventListener('click', () => {
+            this.stopAutoplay();
+            if (window.innerWidth <= 900 && this.mobileChronicleOpen) this.toggleMobileChronicle(false);
+            const milestonesHidden = this._isMilestonesHidden();
+            this.jumpToYear(ev.year);
+            if (ev.milestone && ev.dynasty) {
+              this.openMilestoneBalloon(ev.dynasty, ev.milestone, { fromChronicle: true });
+            }
+            if (!milestonesHidden && ev.coord) this._panToward(ev.coord[0], ev.coord[1]);
+          });
+          ul.appendChild(li);
+        }
+        if (!events.length) {
+          const li = document.createElement('li');
+          li.className = 'polity-empty';
+          if (typeof li.setAttribute === 'function') li.setAttribute('aria-disabled', 'true');
+          li.textContent = en
+            ? 'No dedicated chronicle entries yet; drag the timeline to watch its territory change.'
+            : this._zh('暂无专属编年条目，可拖动时间轴查看其疆域演变。');
+          ul.appendChild(li);
+        }
+      }
+      this._highlightPolityEvent();
+      if (this.locale === 'zh-tw' && pane) this._applyZhHantDom(pane);
+    }
+
+    _highlightPolityEvent() {
+      const ul = this._id('milestone-list');
+      const events = this._polityEventsCache || [];
+      if (ul && ul.children) {
+        let idx = -1;
+        events.forEach((ev, i) => {
+          if (ev.year <= this.year) idx = i;
+        });
+        Array.from(ul.children).forEach((el, i) => el.classList && el.classList.toggle('is-current', i === idx));
+      }
+      const extra = this._id('polity-extra');
+      if (extra && extra.querySelectorAll) {
+        const stages = this._polityStagesCache || [];
+        extra.querySelectorAll('.polity-stage-chip').forEach((btn) => {
+          const st = stages[Number(btn.dataset.idx)];
+          btn.classList.toggle('is-current', Boolean(st && this.year >= st.from && this.year <= st.to));
+        });
+      }
+    }
+
+    _polityMonarchLabel(desc) {
+      const k = desc && desc.key;
+      const NON_IMPERIAL = new Set([
+        'dongzhou', 'qin_state', 'qi_state', 'chu_state', 'wei_state', 'han_state',
+        'zhao_state', 'yan_state', 'lu_state', 'song_state', 'zheng_state',
+        'qianliang', 'xiqin', 'nanliang', 'beiliang', 'xiliang_li',
+        'wuyue', 'machu', 'jingnan',
+        'nanyue', 'tubo', 'nanzhao', 'mingzheng',
+      ]);
+      return NON_IMPERIAL.has(k) ? '历代君主' : '历代帝王';
+    }
+
+    _getPolityMonarchs(desc) {
+      if (!desc || desc.from >= 1912) return [];
+      const titles = Array.isArray(desc.titles) ? desc.titles : [];
+      const track = (HistoricalAtlasController.REGIONAL_ERA_TRACKS || []).find(
+        (t) =>
+          (t.polities || []).some((p) => titles.includes(p)) &&
+          t.spans.length &&
+          t.spans[0][0] <= desc.to &&
+          t.until >= desc.from
+      );
+      let spans = null;
+      let matchFn = null;
+      if (track) {
+        spans = track.spans;
+        matchFn = ([y]) => y <= desc.to;
+      } else if (Array.isArray(desc.monarchPrefix) && desc.monarchPrefix.length) {
+        spans = HistoricalAtlasController.CHINESE_ERA_SPANS || [];
+        matchFn = ([y, , , mzh]) =>
+          y <= desc.to && desc.monarchPrefix.some((px) => String(mzh || '').startsWith(px));
+      }
+      if (!spans) {
+        const custom =
+          typeof window !== 'undefined' &&
+          window.ATLAS_LORE_DATA &&
+          window.ATLAS_LORE_DATA.POLITY_MONARCHS &&
+          window.ATLAS_LORE_DATA.POLITY_MONARCHS[desc.key];
+        if (!Array.isArray(custom) || !custom.length) return [];
+        const profileByName = new Map();
+        for (const p of HistoricalAtlasController.PERSON_PROFILES || []) {
+          if (!p || !p.key || p.isStory || p.isRelic) continue;
+          for (const tok of [p.zh, ...(p.tokens || []), ...(p.aliases || [])]) {
+            if (tok && !profileByName.has(tok)) profileByName.set(tok, p.key);
+          }
+        }
+        return custom.map(([from, to, titleZh, en, personalName = '', explicitKey = '']) => ({
+          raw: personalName || titleZh,
+          titleZh,
+          personalName,
+          en,
+          from,
+          to,
+          eras: [],
+          personKey: explicitKey || (personalName ? profileByName.get(personalName) || null : null),
+        }));
+      }
+      const prefixes = [
+        track && track.regime,
+        desc.zh,
+        ...titles,
+        ...(desc.monarchPrefix || []),
+        '南朝宋', '南朝齐', '南朝梁', '南朝陈',
+        '后梁', '后唐', '后晋', '后汉', '后周',
+        '武周', '清', '元', '吴',
+      ]
+        .filter(Boolean)
+        .sort((a, b) => b.length - a.length);
+      const endBoundYear = track ? Math.min(track.until || desc.to, desc.to) : desc.to;
+      const list = this._collectMonarchsFromSpans(spans, {
+        matchFn,
+        endBoundYear,
+        minYear: desc.from,
+        maxYear: desc.to,
+        stripFn: (raw) => {
+          const px = prefixes.find((p) => raw.startsWith(p) && raw.length > p.length);
+          return px ? raw.slice(px.length) : raw;
+        },
+        eraPrefixRe: null,
+      });
+      if (list.length > 1) {
+        const suffix = (list[0].en.match(/ of [^→]+$/) || [])[0];
+        if (suffix && list.every((r) => r.en.endsWith(suffix))) {
+          for (const r of list) r.en = r.en.slice(0, -suffix.length);
+        }
+      }
+      return list;
     }
   }
 

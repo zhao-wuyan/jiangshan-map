@@ -77,6 +77,8 @@ function fixture(t) {
   write(upstream, 'index.html', fs.readFileSync(path.resolve(__dirname, '../../index.html')));
   write(upstream, '.github/workflows/maintained.yml', 'name: original\n');
   write(upstream, '.github/workflows/keep.yml', 'name: keep\n');
+  write(upstream, 'README.md', 'upstream README base\n');
+  write(upstream, 'README_ZH.md', 'upstream README ZH base\n');
   hash(upstream);
   commit(upstream, 'base');
   git(root, ['clone', '--quiet', upstream, fork]);
@@ -127,6 +129,27 @@ test('business conflicts abort with unchanged HEAD, unchanged fork files and no 
   assert.equal(fs.existsSync(f.env.GITHUB_OUTPUT), false);
   f.clean();
 });
+
+test('preserves fork-owned README files when both sides change them and remains idempotent', (t) => {
+  const f = fixture(t);
+  f.write(f.upstream, 'README.md', 'upstream README edit\n');
+  f.write(f.upstream, 'README_ZH.md', 'upstream README ZH edit\n');
+  f.commit(f.upstream, 'upstream README edits');
+  f.write(f.fork, 'README.md', 'fork README edit\n');
+  f.write(f.fork, 'README_ZH.md', 'fork README ZH edit\n');
+  const forkSha = f.commit(f.fork, 'fork README edits');
+  success(f.run());
+  const firstSha = f.git(f.fork, ['rev-parse', 'HEAD']);
+  assert.notEqual(firstSha, forkSha);
+  assert.equal(fs.readFileSync(path.join(f.fork, 'README.md'), 'utf8'), 'fork README edit\n');
+  assert.equal(fs.readFileSync(path.join(f.fork, 'README_ZH.md'), 'utf8'), 'fork README ZH edit\n');
+  f.clean();
+
+  success(f.run());
+  assert.equal(f.git(f.fork, ['rev-parse', 'HEAD']), firstSha);
+  f.clean();
+});
+
 
 test('preserves the entire fork workflow tree including conflicts, deletions and upstream additions', (t) => {
   const f = fixture(t);
