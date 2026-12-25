@@ -30,8 +30,8 @@
 │   ├── atlas_track.js       # 匿名按钮与功能点击计数（延迟加载；批量上报到 workers/stats，不使用 cookie，不含个人信息）
 │   ├── atlas_quiz.js        # 按需懒加载古地名寻址挑战子模块（题库分层、线索脱敏、评分环与悬浮确认签）
 │   ├── map_data.js          # 18 个历史时期元数据、阶段划分、古地名点位、重大历史事件与交通走廊（CORRIDOR_DATA）
-│   ├── lore_core.js         # 首屏与检索核心人文数据：历代帝王年号（CHINESE_ERA_SPANS, REGIONAL_ERA_TRACKS）、雄关、名胜辞典、人物档案与古琴曲目
-│   ├── lore_detail.js       # 按需懒加载人文详情：城池定点大事（PLACE_LANDMARK_EVENTS）、人物长程行迹、名城风华题记（CITY_LORE）与割据政权小传
+│   ├── lore_core.js         # 首屏与检索核心人文数据：历代帝王年号（CHINESE_ERA_SPANS, REGIONAL_ERA_TRACKS）、雄关、核心人物与政权索引及古琴曲目
+│   ├── lore_detail.js       # 按需懒加载人文详情：名胜辞典（PLACE_GAZETTEER）、城池定点大事（PLACE_LANDMARK_EVENTS）、人物长程行迹、名城风华题记（CITY_LORE）与割据政权小传
 │   ├── zh_hant.js           # 按需懒加载繁体中文（zh-Hant）运行时转换器与历史专名消歧词表
 │   ├── milestone_sources.js # 由 audit_sources.js --fix 从 data/sources/ 生成：按需加载的大事出处
 │   ├── atlas_boot.js        # 由 data/atlas/ 生成：首屏启动快照，保障首屏零等待渲染
@@ -42,6 +42,7 @@
 ├── skills/
 │   └── jiangshan-atlas/     # Agent Skill 技能定义（SKILL.md）与零依赖 CLI 截图/查询脚本（scripts/jiangshan.py）
 └── scripts/
+    ├── audit_hant.js        # 零依赖繁体转换与一简对多繁高危字巡检工具（支持 --check、--diff、--text）
     ├── audit_prefectures.js # 零依赖郡县层审计（郡与郡重叠、郡出国界），与 data/atlas/prefecture_baseline.json 比对（CI 中运行 --check）
     ├── audit_sources.js     # 零依赖出处审计，与 data/sources/baseline.json 比对（CI 中运行 --check）
     ├── audit_topology.js    # 零依赖政权边界缝隙/重叠审计，与 data/atlas/topology_baseline.json 比对（CI 中运行 --check）
@@ -49,6 +50,7 @@
     ├── build_atlas.js       # 零依赖构建脚本：data/atlas/ → atlas_snapshots.js + atlas_boot.js（CI 中运行 --check）
     ├── check_sources.js     # 零依赖本地自查：对照所引页面检查 data/sources/ 的出处（需联网，不进 CI）
     ├── perf_budget.js       # 零依赖首屏同步脚本 gzip 体积预算检查，与 data/atlas/perf_baseline.json 比对（CI 中运行 --check）
+    ├── sync_readme_hant.js  # 零依赖简体→繁体（台湾）README 同步与漂移检查脚本（支持 --write / --check）
     ├── sync_version.js      # 零依赖按文件 SHA-256 内容指纹同步脚本（自动更新 index.html 缓存参数）
     └── validate_atlas.js    # 零依赖自动化数据完整性、多边形拓扑与端到端 CUJ 校验脚本（支持 --fast）
 ```

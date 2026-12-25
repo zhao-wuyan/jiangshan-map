@@ -15,6 +15,12 @@
   const ERA_HINT_PENALTY = 5;
   const ERA_ROUND_MAX = 20;
   const ERA_DEFAULT_GUESS = 600;
+  const ERA_RULER_MIN_SPAN = 1 / 12;
+  const ERA_RULER_HOLD_ZOOM_DELAY_MS = 350;
+  const ERA_BOUNDARY_TICKS = [
+    -403, -221, -202, 25, 220, 280, 317, 420, 581, 618, 907, 960, 1127, 1279, 1368, 1644, 1912,
+    1949,
+  ];
   const ERA_BLIND_PALETTE_RGB = [
     [193, 99, 76],
     [75, 139, 107],
@@ -153,6 +159,10 @@
     roc: ['中华民国', '民国'],
   };
 
+  function scrubberEdgeDirection(x, rect, margin = 48) {
+    return x < rect.left + margin ? -1 : x > rect.left + rect.width - margin ? 1 : 0;
+  }
+
   function escapeRegExp(str) {
     return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
@@ -177,9 +187,9 @@
     return { errYears, dir, basePts, pts };
   }
 
-  function shuffleInPlace(arr) {
+  function shuffleInPlace(arr, rand = Math.random) {
     for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rand() * (i + 1));
       const tmp = arr[i];
       arr[i] = arr[j];
       arr[j] = tmp;
@@ -239,7 +249,15 @@
       }, pool[0]);
     }
 
-    _buildEraChallengeDeck(preferCurrentDynasty = false) {
+    _buildEraChallengeDeck(optsOrBool = false) {
+      const opts =
+        optsOrBool && typeof optsOrBool === 'object'
+          ? optsOrBool
+          : { preferCurrentDynasty: Boolean(optsOrBool) };
+      const preferCurrentDynasty = Boolean(opts.preferCurrentDynasty);
+      const rand = typeof opts.rng === 'function' ? opts.rng : Math.random;
+      const excludeKeys = opts.excludeKeys instanceof Set ? opts.excludeKeys : null;
+
       const dynMap = new Map();
       for (const d of this.dynasties || []) {
         if (d && d.key && d.key !== 'prc') dynMap.set(d.key, d);
@@ -250,7 +268,7 @@
         if (!phases.length) return null;
         let phaseIdx = forcedPhaseIdx;
         if (phaseIdx < 0 || phaseIdx >= phases.length) {
-          const candidates = [];
+          let candidates = [];
           for (let i = 0; i < phases.length; i++) {
             const { startYear, endYear } = this._getEraPhaseBounds(dynasty, i);
             const span = endYear - startYear + 1;
@@ -261,8 +279,12 @@
             const weight = span >= 4 || i === 0 || phases[i].overview ? 3 : 1;
             for (let w = 0; w < weight; w++) candidates.push(i);
           }
+          if (excludeKeys && candidates.length) {
+            const filtered = candidates.filter((idx) => !excludeKeys.has(`${dynasty.key}:${idx}`));
+            if (filtered.length) candidates = filtered;
+          }
           phaseIdx = candidates.length
-            ? candidates[Math.floor(Math.random() * candidates.length)]
+            ? candidates[Math.floor(rand() * candidates.length)]
             : 0;
         }
         const phase = phases[phaseIdx];
@@ -298,14 +320,26 @@
           if (pinnedItem) return;
         }
         const avail = bucket.map((k) => dynMap.get(k)).filter(Boolean);
-        const chosenDyn = avail[Math.floor(Math.random() * avail.length)];
+        const chosenDyn = avail[Math.floor(rand() * avail.length)];
         const item = buildItem(chosenDyn);
         if (item) picks.push(item);
       });
 
-      shuffleInPlace(picks);
+      shuffleInPlace(picks, rand);
       if (pinnedItem) picks.unshift(pinnedItem);
       return picks.slice(0, 5);
+    }
+
+    _buildDailyEraDeck(dateKey) {
+      const key =
+        dateKey || (typeof this._getDailyDateKey === 'function' ? this._getDailyDateKey() : '');
+      const prevKey =
+        typeof this._getPrevDailyDateKey === 'function' ? this._getPrevDailyDateKey(key) : '';
+      const mkRng = (s) =>
+        typeof this._createDailyRng === 'function' ? this._createDailyRng(s) : Math.random;
+      const prevDeck = prevKey ? this._buildEraChallengeDeck({ rng: mkRng(`era:${prevKey}`) }) : [];
+      const excludeKeys = new Set(prevDeck.map((r) => `${r.dynasty.key}:${r.phaseIdx}`));
+      return this._buildEraChallengeDeck({ rng: mkRng(`era:${key}`), excludeKeys });
     }
 
     _buildEraClueText(round) {
@@ -351,7 +385,7 @@
         .replace(/（[^）]*\d+[^）]*）/g, '')
         .replace(/\([^)]*\d+[^)]*\)/g, '')
         .replace(/(?:公元前?|前)\s*\d{2,4}\s*年?(?:间|前后|底|初|春|夏|秋|冬|至)?/g, '')
-        .replace(/(?<![\d万千百十])\d{3,4}\s*年(?:间|前后|底|初|春|夏|秋|冬|至)?/g, '')
+        .replace(/(?<![\d万千百十])\d{2,4}\s*年(?:间|前后|底|初|春|夏|秋|冬|至)?/g, '')
         .replace(/(?:同年|次年|是年|上年|当年|历时|在位)[，、：:\s]*/g, '');
 
       for (const tok of zhTokens) {
@@ -444,22 +478,266 @@
     _eraDynastyAtYear(year) {
       const y = Math.max(ERA_MIN_YEAR, Math.min(ERA_MAX_YEAR, Math.round(Number(year) || 0)));
       const prePrc = (this.dynasties || []).filter((d) => d && d.key !== 'prc');
-      for (let i = 0; i < prePrc.length; i++) {
-        const d = prePrc[i];
-        if (y < d.toYear || i === prePrc.length - 1) {
-          if (y >= d.fromYear) return d;
-        }
+      for (let i = prePrc.length - 1; i >= 0; i--) {
+        if (y >= prePrc[i].fromYear) return prePrc[i];
       }
       return prePrc[0] || null;
+    }
+
+    _clearEraRulerHold({ restore = false } = {}) {
+      if (this._eraRulerHoldTimer) {
+        clearTimeout(this._eraRulerHoldTimer);
+        this._eraRulerHoldTimer = null;
+      }
+      if (this._eraRulerPanRaf !== null && this._eraRulerPanRaf !== undefined) {
+        cancelAnimationFrame(this._eraRulerPanRaf);
+        this._eraRulerPanRaf = null;
+      }
+      this._eraRulerPanActive = false;
+      const prev = this._eraRulerHoldPrevView;
+      this._eraRulerHoldPrevView = null;
+      const dock = this._id && this._id('era-quiz-dock');
+      if (dock) {
+        const vp = dock.querySelector('#era-ruler-viewport');
+        const mb = dock.querySelector('.era-mobile-bubble');
+        if (vp) vp.classList.remove('is-hold-zoom');
+        if (mb) mb.classList.remove('is-hold-zoom');
+      }
+      if (restore && prev) {
+        this._setEraRulerView(prev.start, prev.end);
+      }
+    }
+
+    _positionEraFloatBubble(pct) {
+      const dock = this._id('era-quiz-dock');
+      const q = this.challenge;
+      if (!dock || !q || q.variant !== 'era') return;
+      const floatBubble = dock.querySelector('.era-float-bubble');
+      if (!floatBubble) return;
+      const view = q._rulerView || { start: 0, end: 1 };
+      const span = Math.max(1e-6, view.end - view.start);
+      const progress = Math.max(0, Math.min(1, Number(pct) / 100));
+      const rel = (progress - view.start) / span;
+      const viewport = dock.querySelector('#era-ruler-viewport');
+      const railW = (viewport && viewport.clientWidth) || 0;
+      if (railW > 0) {
+        const bW = floatBubble.offsetWidth || (q.answered ? 220 : 160);
+        const maxLeft = Math.max(0, railW - bW);
+        const handleX = rel * railW;
+        const leftPx = Math.max(0, Math.min(maxLeft, handleX - bW * 0.5));
+        floatBubble.style.left = '0px';
+        floatBubble.style.transform = `translateX(${leftPx.toFixed(1)}px)`;
+        const arrowX = Math.max(8, Math.min(bW - 8, handleX - leftPx));
+        floatBubble.style.setProperty('--arrow-left', `${arrowX.toFixed(1)}px`);
+        floatBubble.classList.toggle('is-edge-clamped', rel < 0 || rel > 1);
+      } else {
+        const relPct = Math.max(0, Math.min(100, rel * 100));
+        const pad = q.answered ? 124 : 96;
+        const edgeThreshold = q.answered ? 16 : 12;
+        floatBubble.style.left = `clamp(${pad}px, ${relPct.toFixed(3)}%, calc(100% - ${pad}px))`;
+        floatBubble.style.transform = '';
+        floatBubble.classList.toggle(
+          'is-edge-clamped',
+          relPct < edgeThreshold || relPct > 100 - edgeThreshold
+        );
+      }
+    }
+
+    _syncEraZoomTicks() {
+      const dock = this._id('era-quiz-dock');
+      const q = this.challenge;
+      if (!dock || !q || q.variant !== 'era') return;
+      const ticksEl = dock.querySelector('.era-ruler-ticks');
+      if (!ticksEl) return;
+      ticksEl.querySelectorAll('.is-zoom-tick').forEach((n) => n.remove());
+
+      const rectOf = (el) => (el ? el.getBoundingClientRect() : null);
+      const baseTicks = Array.from(ticksEl.children || []);
+      for (const el of baseTicks) {
+        el.classList.remove('is-hidden-tick');
+      }
+
+      const rects = [];
+      const measured = baseTicks.map((el) => [el, rectOf(el)]);
+      const hasLayout = measured.filter(([, r]) => r && r.width > 0).length >= 2;
+      if (hasLayout) {
+        const lastPair = measured[measured.length - 1];
+        const maxRight =
+          lastPair && lastPair[1] && lastPair[1].width > 0 ? lastPair[1].left - 6 : Infinity;
+        let lastRight = -Infinity;
+        for (let i = 0; i < measured.length; i++) {
+          const [el, r] = measured[i];
+          if (!r || r.width <= 0) continue;
+          const isEdge = i === 0 || i === measured.length - 1;
+          const hide = !isEdge && (r.left < lastRight + 6 || r.right > maxRight);
+          el.classList.toggle('is-hidden-tick', hide);
+          if (!hide) {
+            lastRight = r.right;
+            rects.push([r.left, r.right]);
+          }
+        }
+      }
+
+      const v = q._rulerView;
+      if (!v || v.end - v.start >= 0.75 || typeof document === 'undefined') {
+        return;
+      }
+      const y0 = this._eraPctToYear(v.start * 100);
+      const y1 = v.end >= 1 ? ERA_MAX_YEAR : this._eraPctToYear(v.end * 100);
+      const dy = Math.max(1, y1 - y0);
+      const step = dy <= 45 ? 5 : dy <= 95 ? 10 : dy <= 210 ? 20 : dy <= 450 ? 50 : 100;
+      const gapY = Math.max(2, step * 0.28);
+      for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
+        if (!y || y < ERA_MIN_YEAR || y > ERA_MAX_YEAR) continue;
+        if (ERA_BOUNDARY_TICKS.some((b) => Math.abs(y - b) < gapY)) continue;
+        const s = document.createElement('span');
+        s.className = 'era-tick is-zoom-tick';
+        s.style.left = `${this._eraYearToPct(y).toFixed(3)}%`;
+        s.textContent =
+          y <= 0 ? (this.locale === 'en' ? `${-y}B` : this._zh(`前${-y}`)) : String(y);
+        ticksEl.appendChild(s);
+        const r = rectOf(s);
+        if (r && r.width > 0) {
+          if (rects.some(([l, ri]) => r.left < ri + 6 && r.right + 6 > l)) {
+            s.classList.add('is-hidden-tick');
+          } else {
+            rects.push([r.left, r.right]);
+          }
+        }
+      }
+    }
+
+    _setEraRulerView(start, end) {
+      const q = this.challenge;
+      if (!q || q.variant !== 'era') return;
+      const span = Math.max(ERA_RULER_MIN_SPAN, Math.min(1, end - start));
+      const clampedStart = Math.max(0, Math.min(1 - span, start));
+      q._rulerView = { start: clampedStart, end: clampedStart + span };
+
+      const dock = this._id('era-quiz-dock');
+      if (dock) {
+        const viewport = dock.querySelector('#era-ruler-viewport');
+        const content = dock.querySelector('#era-ruler-content');
+        if (viewport && content) {
+          viewport.classList.toggle('is-zoomed', span < 1);
+          content.style.width = span < 1 ? `${100 / span}%` : '';
+          if (content.clientWidth > 0) {
+            viewport.scrollLeft = clampedStart * content.clientWidth;
+          } else if (span >= 1 && 'scrollLeft' in viewport) {
+            viewport.scrollLeft = 0;
+          }
+        }
+      }
+      this._syncEraZoomTicks();
+      const cur = q.deck && q.deck[q.index];
+      const guessPct = this._eraYearToPct(q.guessYear != null ? q.guessYear : ERA_DEFAULT_GUESS);
+      const bubblePct =
+        q.answered && cur
+          ? (this._eraYearToPct(cur.startYear) + this._eraYearToPct(cur.endYear)) * 0.5
+          : guessPct;
+      this._positionEraFloatBubble(bubblePct);
+    }
+
+    _revealEraRulerYear() {
+      const q = this.challenge;
+      if (!q || q.variant !== 'era' || !q._rulerView) return;
+      const { start, end } = q._rulerView;
+      const span = end - start;
+      if (span >= 0.999) return;
+      const progress = this._eraYearToPct(q.guessYear != null ? q.guessYear : ERA_DEFAULT_GUESS) / 100;
+      if (progress < start || progress > end) {
+        this._setEraRulerView(progress - span / 2, progress + span / 2);
+      }
+    }
+
+    _syncEraMobileYearEditorLocale() {
+      const dock = this._id('era-quiz-dock');
+      if (!dock) return;
+      const en = this.locale === 'en';
+      const era = dock.querySelector('#act-era-mobile-era');
+      const unit = dock.querySelector('#txt-era-mobile-year-suffix');
+      const go = dock.querySelector('#act-era-mobile-year-go');
+      if (era) {
+        era.textContent = en
+          ? this._eraMobileYearBce
+            ? 'BCE'
+            : 'CE'
+          : this._zh(this._eraMobileYearBce ? '公元前' : '公元');
+      }
+      if (unit) {
+        unit.style.display = en ? 'none' : '';
+        unit.textContent = en ? '' : this._zh('年');
+      }
+      if (go) go.textContent = en ? 'OK' : this._zh('确定');
+    }
+
+    _openEraMobileYearEditor() {
+      const q = this.challenge;
+      const dock = this._id('era-quiz-dock');
+      if (!q || q.variant !== 'era' || q.answered || q.finished || !dock) {
+        return false;
+      }
+      const form = dock.querySelector('#era-mobile-year-editor');
+      const inp = dock.querySelector('#inp-era-mobile-year');
+      if (!form || !inp) return false;
+      const y = q.guessYear != null ? q.guessYear : ERA_DEFAULT_GUESS;
+      this._eraMobileYearBce = y < 0;
+      this._syncEraMobileYearEditorLocale();
+      inp.value = String(Math.abs(y));
+      dock.classList.add('is-era-mobile-year-editing');
+      form.classList.remove('is-hidden');
+      inp.focus();
+      inp.select();
+      return true;
+    }
+
+    _closeEraMobileYearEditor() {
+      const dock = this._id('era-quiz-dock');
+      if (!dock) return false;
+      const open = dock.classList.contains('is-era-mobile-year-editing');
+      dock.classList.remove('is-era-mobile-year-editing');
+      const form = dock.querySelector('#era-mobile-year-editor');
+      const inp = dock.querySelector('#inp-era-mobile-year');
+      if (form) form.classList.add('is-hidden');
+      if (inp) inp.blur();
+      return open;
+    }
+
+    _commitEraMobileYearEditor() {
+      const dock = this._id('era-quiz-dock');
+      if (!dock) return false;
+      const inp = dock.querySelector('#inp-era-mobile-year');
+      if (!inp) return false;
+      const raw = String(inp.value || '').trim();
+      const digits = raw.replace(/[^0-9]/g, '');
+      const n = digits ? Number(digits) : NaN;
+      if (Number.isFinite(n) && n > 0) {
+        const signed = raw.startsWith('-') || this._eraMobileYearBce ? -n : n;
+        this._setEraGuessYear(signed, { fromInput: false, reveal: true });
+      }
+      this._closeEraMobileYearEditor();
+      return true;
+    }
+
+    _setEraGuessYear(rawYear, { fromInput = false, reveal = true } = {}) {
+      const q = this.challenge;
+      if (!q || q.variant !== 'era' || q.answered || q.finished) return false;
+      const num = Number(rawYear);
+      if (!Number.isFinite(num)) return false;
+      let next = Math.round(num);
+      if (next === 0) next = (q.guessYear || ERA_DEFAULT_GUESS) < 0 ? -1 : 1;
+      q.guessYear = Math.max(ERA_MIN_YEAR, Math.min(ERA_MAX_YEAR, next));
+      if (reveal) this._revealEraRulerYear();
+      this._updateEraDockNeedleOnly({ fromInput });
+      return true;
     }
 
     _shiftEraGuessYear(delta) {
       const q = this.challenge;
       if (!q || q.variant !== 'era' || q.answered || q.finished) return;
-      let next = Math.round((q.guessYear || ERA_DEFAULT_GUESS) + delta);
+      let next = Math.round((q.guessYear != null ? q.guessYear : ERA_DEFAULT_GUESS) + delta);
       if (next === 0) next = delta >= 0 ? 1 : -1;
-      q.guessYear = Math.max(ERA_MIN_YEAR, Math.min(ERA_MAX_YEAR, next));
-      this._updateEraDockNeedleOnly();
+      this._setEraGuessYear(next, { fromInput: false, reveal: true });
     }
 
     _preloadEraRoundSnapshot(idx) {
@@ -472,48 +750,78 @@
     }
 
     startEraChallenge(opts = {}) {
-      this._recordGestureClick();
-      this.stopAutoplay();
-      if (typeof this._closeMobileYearEditor === 'function') this._closeMobileYearEditor();
-      if (typeof this.stopNarrator === 'function') this.stopNarrator();
-      if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
-      this.closeMilestoneBalloon();
-      this.closeGenealogyCard();
-      if (
-        typeof window !== 'undefined' &&
-        window.JiangshanQuizPoster &&
-        typeof window.JiangshanQuizPoster.close === 'function'
-      ) {
-        window.JiangshanQuizPoster.close();
-      }
+      this._clearEraRulerHold();
+      this._prepareChallengeStart({ isEra: true });
 
-      const sb = this._id('map-search-box');
-      if (sb) sb.classList.add('is-hidden');
-      const vf = this._id('viewport-frame');
-      if (vf) {
-        vf.classList.add('has-active-challenge', 'is-era-challenge');
-        vf.classList.remove('is-challenge-answered', 'is-challenge-finished');
-      }
-      const scrubberDock = this._id('scrubber-dock');
-      if (scrubberDock) scrubberDock.classList.add('is-era-hidden');
-      if (typeof this._syncChallengeScrubberState === 'function') {
-        this._syncChallengeScrubberState(true);
-      }
-
-      if (!this.challenge) {
-        this._preChallengeView = { year: this.year, camera: { ...this.camera } };
+      const preferCur = Boolean(opts && opts.preferCurrentDynasty);
+      const freePractice = Boolean(opts && opts.freePractice);
+      const todayKey = typeof this._getDailyDateKey === 'function' ? this._getDailyDateKey() : '';
+      const isDaily = Boolean(
+        todayKey &&
+          !preferCur &&
+          !freePractice &&
+          (typeof this._readDailyRecord !== 'function' || !this._readDailyRecord('era', todayKey))
+      );
+      const deck = isDaily
+        ? this._buildDailyEraDeck(todayKey)
+        : this._buildEraChallengeDeck(preferCur);
+      let startIndex = 0;
+      let startScore = 0;
+      let restoredHintIdx = -1;
+      const startHistory = [];
+      if (isDaily && typeof this._readDailyProgress === 'function') {
+        const saved = this._readDailyProgress('era', todayKey);
+        if (
+          saved &&
+          Array.isArray(saved.history) &&
+          Number.isInteger(saved.index) &&
+          saved.index >= 0 &&
+          saved.index <= deck.length &&
+          saved.history.length >= saved.index &&
+          saved.history.slice(0, saved.index).every(Boolean)
+        ) {
+          startIndex = saved.index;
+          startScore = Number(saved.score) || 0;
+          if (Number.isInteger(saved.hintUsedIdx) && saved.hintUsedIdx === saved.index) {
+            restoredHintIdx = saved.hintUsedIdx;
+          }
+          for (let i = 0; i < startIndex; i++) {
+            const e = saved.history[i];
+            const rd = deck[i];
+            if (e && rd) {
+              startHistory[i] = {
+                dynasty: rd.dynasty,
+                phase: rd.phase,
+                startYear: rd.startYear,
+                endYear: rd.endYear,
+                focusYear: rd.focusYear,
+                guessYear: e.guessYear,
+                errYears: e.errYears,
+                dir: e.dir,
+                basePts: e.basePts,
+                pts: e.pts,
+                hintUsed: Boolean(e.hintUsed),
+                milestone: rd.milestone,
+              };
+            }
+          }
+        }
       }
 
       this.challenge = {
         variant: 'era',
-        deck: this._buildEraChallengeDeck(Boolean(opts && opts.preferCurrentDynasty)),
-        history: [],
-        index: 0,
-        score: 0,
+        deck,
+        history: startHistory,
+        index: startIndex,
+        score: startScore,
         answered: false,
         finished: false,
         guessYear: ERA_DEFAULT_GUESS,
+        _rulerView: { start: 0, end: 1 },
         hintUsed: false,
+        restoredHintIdx,
+        isDaily,
+        dailyDate: isDaily ? todayKey : '',
       };
 
       this._syncImmersivePaneState();
@@ -539,16 +847,27 @@
         hintBtn.onclick = () => this._revealEraHint();
       }
 
-      this.presentEraRound();
+      if (startIndex >= deck.length) {
+        const lastRound = deck[deck.length - 1];
+        if (lastRound && lastRound.dynasty) {
+          this.jumpToYear(this._clampYearToDynasty(lastRound.dynasty, lastRound.focusYear));
+        }
+        this._finishEraChallenge();
+      } else {
+        this.presentEraRound();
+      }
     }
 
     presentEraRound() {
+      this._clearEraRulerHold();
       const q = this.challenge;
       if (!q || q.variant !== 'era' || q.index >= q.deck.length) return;
       q.answered = false;
       q.finished = false;
-      q.hintUsed = false;
+      q.hintUsed = Number.isInteger(q.restoredHintIdx) && q.restoredHintIdx === q.index;
+      if (q.hintUsed) q.restoredHintIdx = -1;
       q.guessYear = ERA_DEFAULT_GUESS;
+      q._rulerView = { start: 0, end: 1 };
 
       this.grpChallenge.innerHTML = '';
       const vf = this._id('viewport-frame');
@@ -599,6 +918,15 @@
         shareBtn.classList.add('is-hidden');
         shareBtn.onclick = null;
       }
+      const copyBtn = this._id('act-copy-quiz-text');
+      if (copyBtn) {
+        copyBtn.classList.add('is-hidden');
+        copyBtn.onclick = null;
+        if (copyBtn._copyTimer) {
+          clearTimeout(copyBtn._copyTimer);
+          copyBtn._copyTimer = null;
+        }
+      }
       const recapEl = this._id('challenge-era-recap');
       if (recapEl) {
         recapEl.classList.add('is-hidden');
@@ -615,9 +943,12 @@
       const q = this.challenge;
       if (!q || q.variant !== 'era' || q.index >= q.deck.length) return;
       const isEn = this.locale === 'en';
+      if (typeof this._syncChallengeModeVisuals === 'function') {
+        this._syncChallengeModeVisuals();
+      }
       this._id('challenge-step').textContent = isEn
         ? `Q ${q.index + 1} / ${q.deck.length}`
-        : `第 ${q.index + 1} / ${q.deck.length} 题`;
+        : this._zh(`第 ${q.index + 1} / ${q.deck.length} 题`);
       this._id('challenge-points').textContent = `${this.uiStr('quiz_score', '得分')} ${q.score}`;
 
       const promptHtml = isEn
@@ -654,10 +985,30 @@
       const q = this.challenge;
       if (!q || q.variant !== 'era' || q.answered || q.finished || q.hintUsed) return;
       q.hintUsed = true;
+      if (q.isDaily && q.dailyDate && typeof this._saveDailyProgress === 'function') {
+        this._saveDailyProgress('era', q.dailyDate, {
+          index: q.index,
+          score: q.score,
+          hintUsedIdx: q.index,
+          history: (q.history || []).map((e) =>
+            e
+              ? {
+                  guessYear: e.guessYear,
+                  errYears: e.errYears,
+                  dir: e.dir,
+                  basePts: e.basePts,
+                  pts: e.pts,
+                  hintUsed: e.hintUsed,
+                }
+              : null
+          ),
+        });
+      }
       this._renderEraQuestionCard();
     }
 
     _renderEraDock() {
+      this._clearEraRulerHold();
       const dock = this._id('era-quiz-dock');
       if (!dock) return;
       const q = this.challenge;
@@ -666,10 +1017,12 @@
         return;
       }
       dock.classList.remove('is-hidden');
+      if (!q._rulerView) q._rulerView = { start: 0, end: 1 };
 
       const isEn = this.locale === 'en';
       const tier = this._getEraDockTier();
       const isNarrow = tier === 0;
+      const isCompactDock = tier <= 1;
       this._eraDockLastTier = tier;
       this._eraDockLastNarrow = isNarrow;
       const segs = this._getEraScaleSegments();
@@ -725,27 +1078,14 @@
         })
         .join('');
 
-      const tickYears =
-        tier === 0
-          ? [-403, 25, 581, 907, 1368, 1949]
-          : tier === 1 || tier === 2
-            ? [-403, 25, 220, 420, 581, 907, 1127, 1368, 1644, 1949]
-            : [-403, -221, 25, 220, 317, 420, 581, 907, 1127, 1279, 1368, 1644, 1949];
-      const ticksHtml = tickYears
-        .map((ty, tIdx) => {
-          const pct = this._eraYearToPct(ty).toFixed(3);
-          const posCls = tIdx === 0 ? ' is-start' : tIdx === tickYears.length - 1 ? ' is-end' : '';
-          const lbl =
-            ty <= 0
-              ? isEn
-                ? `${-ty}B`
-                : this._zh(`前${-ty}`)
-              : isEn && ty === 1949
-                ? '1949'
-                : String(ty);
-          return `<span class="era-tick${posCls}" style="left:${pct}%">${escHtml(lbl)}</span>`;
-        })
-        .join('');
+      const ticksHtml = ERA_BOUNDARY_TICKS.map((ty, tIdx) => {
+        const pct = this._eraYearToPct(ty).toFixed(3);
+        const posCls =
+          tIdx === 0 ? ' is-start' : tIdx === ERA_BOUNDARY_TICKS.length - 1 ? ' is-end' : '';
+        const lbl =
+          ty <= 0 ? (isEn ? `${-ty}B` : this._zh(`前${-ty}`)) : String(ty);
+        return `<span class="era-tick${posCls}" style="left:${pct}%">${escHtml(lbl)}</span>`;
+      }).join('');
 
       let revealOverlayHtml = '';
       if (answered && last) {
@@ -769,20 +1109,25 @@
             : this._zh('下一题 ›')
         : this.uiStr('era_confirm_btn', '确认断年');
 
-      const bubblePad = answered ? 124 : 96;
-      const edgeThreshold = answered ? 16 : 12;
-      const bubblePct = answered ? spanMidPct : guessPct;
-      const edgeCls =
-        bubblePct < edgeThreshold || bubblePct > 100 - edgeThreshold ? ' is-edge-clamped' : '';
-      const floatBubbleHtml = answered
-        ? `<div class="era-float-bubble is-revealed${edgeCls}" style="left:clamp(${bubblePad}px, ${spanMidPct.toFixed(3)}%, calc(100% - ${bubblePad}px))">${escHtml(
+      const bubbleTextEsc = answered
+        ? escHtml(
             isEn
               ? `Actual: ${formatSpanLabel(this, cur.startYear, cur.endYear)} · ${actualDynLbl}`
               : this._zh(`实为 ${formatSpanLabel(this, cur.startYear, cur.endYear)} · ${actualDynLbl}`)
-          )}</div>`
-        : `<div class="era-float-bubble${edgeCls}" style="left:clamp(${bubblePad}px, ${guessPct.toFixed(3)}%, calc(100% - ${bubblePad}px))">${escHtml(
-            bubbleText
-          )}</div>`;
+          )
+        : escHtml(bubbleText);
+      const floatBubbleHtml = `<div class="era-float-bubble${answered ? ' is-revealed' : ''}">${bubbleTextEsc}</div>`;
+
+      const trackTitle = answered
+        ? ''
+        : isEn
+          ? 'Drag to pick year · Scroll to zoom · Double-click to reset'
+          : this._zh('拖动选年 · 滚轮缩放 · 双击复原');
+
+      const yearInputAria = isEn
+        ? 'Enter year (negative for BCE)'
+        : this._zh('输入断代年份（负数为公元前）');
+      const mobileEditAria = isEn ? 'Tap to enter year directly' : this._zh('点击直接输入年份');
 
       const rightControls = answered
         ? `<div class="era-guess-summary">` +
@@ -790,149 +1135,425 @@
           `  <span class="era-year-val">${escHtml(guessYearLbl)}</span>` +
           `  <span class="era-dyn-pill" style="--band-tint:${escHtml(guessDynTint)}">${escHtml(guessDynLbl)}</span>` +
           `</div>`
-        : `<div class="era-mobile-bubble">${escHtml(bubbleText)}</div>` +
-          `<div class="era-nudge-group" role="group" aria-label="${escHtml(isEn ? 'Adjust year' : '微调年份')}">` +
-          `<button type="button" class="era-nudge-btn" data-delta="-10" aria-label="-10">-10</button>` +
-          (isNarrow
-            ? ''
-            : `<button type="button" class="era-nudge-btn" data-delta="-1" aria-label="-1">-1</button>` +
-              `<button type="button" class="era-nudge-btn" data-delta="1" aria-label="+1">+1</button>`) +
-          `<button type="button" class="era-nudge-btn" data-delta="10" aria-label="+10">+10</button>` +
-          `</div>`;
+        : isCompactDock
+          ? `<button type="button" id="act-era-year-edit" class="era-mobile-bubble" aria-label="${escHtml(mobileEditAria)}">` +
+            `<span class="era-mob-main">${escHtml(bubbleText)}</span>` +
+            `<svg class="bubble-edit-ico" viewBox="0 0 12 12" width="9.5" height="9.5" aria-hidden="true"><path d="M7.8 2.1l2.1 2.1L4.2 9.9H2.1V7.8l5.7-5.7z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>` +
+            `</button>`
+          : `<div class="era-year-stepper" role="group" aria-label="${escHtml(yearInputAria)}">` +
+            `<input id="inp-era-year" class="era-year-input" type="number" min="${ERA_MIN_YEAR}" max="${ERA_MAX_YEAR}" step="1" value="${guessYear}" aria-label="${escHtml(yearInputAria)}" />` +
+            (isEn ? '' : `<span class="unit-label era-year-unit">年</span>`) +
+            `</div>`;
 
+      const mobileYearEditorHtml =
+        !answered && isCompactDock
+          ? `<form id="era-mobile-year-editor" class="mobile-year-editor era-mobile-year-editor is-hidden" novalidate>` +
+            `  <button id="act-era-mobile-era" class="mye-era-toggle" type="button" aria-label="${escHtml(
+              isEn ? 'Switch BCE or CE' : this._zh('切换公元前或公元')
+            )}">${escHtml(isEn ? (guessYear < 0 ? 'BCE' : 'CE') : this._zh(guessYear < 0 ? '公元前' : '公元'))}</button>` +
+            `  <div class="mye-input-wrap">` +
+            `    <input id="inp-era-mobile-year" class="mye-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="${escHtml(yearInputAria)}" />` +
+            `    <span id="txt-era-mobile-year-suffix" class="mye-unit">${isEn ? '' : '年'}</span>` +
+            `  </div>` +
+            `  <button id="act-era-mobile-year-go" class="mye-go" type="submit">${escHtml(isEn ? 'OK' : this._zh('确定'))}</button>` +
+            `  <button id="act-era-mobile-year-close" class="mye-close" type="button" aria-label="${escHtml(isEn ? 'Close' : '关闭')}">×</button>` +
+            `</form>`
+          : '';
+
+      dock.classList.remove('is-era-mobile-year-editing');
       dock.innerHTML =
         `<div class="era-dock-scrubber">` +
         `  ${floatBubbleHtml}` +
-        `  <div class="era-ruler-wrap${answered ? ' is-locked' : ''}" id="era-ruler-track" role="slider" tabindex="0" aria-valuemin="${ERA_MIN_YEAR}" aria-valuemax="${ERA_MAX_YEAR}" aria-valuenow="${guessYear}" aria-label="${escHtml(this.uiStr('era_ruler_aria', '历史断代年份尺'))}">` +
-        `    <div class="era-bands-row">${bandsHtml}</div>` +
-        `    ${revealOverlayHtml}` +
-        `    <div class="era-guess-needle${answered ? ' is-locked' : ''}" style="left:${guessPct.toFixed(3)}%"></div>` +
+        `  <div id="era-ruler-viewport" class="era-ruler-viewport">` +
+        `    <div id="era-ruler-content" class="era-ruler-content">` +
+        `      <div class="era-ruler-wrap${answered ? ' is-locked' : ''}" id="era-ruler-track" role="slider" tabindex="0" aria-valuemin="${ERA_MIN_YEAR}" aria-valuemax="${ERA_MAX_YEAR}" aria-valuenow="${guessYear}" aria-label="${escHtml(this.uiStr('era_ruler_aria', '历史断代年份尺'))}"${trackTitle ? ` title="${escHtml(trackTitle)}"` : ''}>` +
+        `        <div class="era-bands-row">${bandsHtml}</div>` +
+        `        ${revealOverlayHtml}` +
+        `        <div class="era-guess-needle${answered ? ' is-locked' : ''}" style="left:${guessPct.toFixed(3)}%"></div>` +
+        `      </div>` +
+        `      <div class="era-ruler-ticks">${ticksHtml}</div>` +
+        `    </div>` +
         `  </div>` +
-        `  <div class="era-ruler-ticks">${ticksHtml}</div>` +
         `</div>` +
         `<div class="era-dock-actions">` +
         `  ${rightControls}` +
         `  <button type="button" id="act-era-dock-submit" class="action-btn accent era-submit-btn">${escHtml(actionLbl)}</button>` +
-        `</div>`;
+        `</div>` +
+        mobileYearEditorHtml;
 
       if (this.locale === 'zh-tw') this._applyZhHantDom(dock);
 
-      if (typeof dock.querySelector === 'function') {
-        const submitBtn = dock.querySelector('#act-era-dock-submit');
-        if (submitBtn) {
-          submitBtn.onclick = () => {
-            if (!this.challenge || this.challenge.variant !== 'era') return;
-            if (!this.challenge.answered) this._evaluateEraGuess();
-            else {
-              this.challenge.index++;
-              if (this.challenge.index >= this.challenge.deck.length) {
-                this._finishEraChallenge();
-              } else {
-                this.presentEraRound();
-              }
-            }
-          };
-        }
-
-        if (typeof dock.querySelectorAll === 'function') {
-          for (const btn of dock.querySelectorAll('.era-nudge-btn')) {
-            btn.onclick = () => this._shiftEraGuessYear(Number(btn.dataset.delta || 0));
-          }
-        }
-
-        const track = dock.querySelector('#era-ruler-track');
-        if (track && !answered) {
-          const clampPct = (p) => Math.max(0, Math.min(100, p));
-          const setPrecisionAttr = (tier) => {
-            if (!track.dataset) track.dataset = {};
-            if (tier === 2) track.dataset.precision = 'ultra';
-            else if (tier === 1) track.dataset.precision = 'fine';
-            else delete track.dataset.precision;
-          };
-          let dragging = false;
-          let lastX = 0;
-          let virtualPct = guessPct;
-          let enteredFine = false;
-          track.addEventListener('pointerdown', (e) => {
-            if (q.answered || q.finished) return;
-            if (typeof e.button === 'number' && e.button !== 0) return;
-            const rect = track.getBoundingClientRect();
-            if (!rect || rect.width <= 0) return;
-            if (e.cancelable) e.preventDefault();
-            dragging = true;
-            lastX = e.clientX;
-            virtualPct = clampPct(((e.clientX - rect.left) / rect.width) * 100);
-            enteredFine = false;
-            q._precisionTier = 0;
-            setPrecisionAttr(0);
-            track.classList.add('is-dragging');
-            if (typeof track.setPointerCapture === 'function') {
-              try {
-                track.setPointerCapture(e.pointerId);
-              } catch (_) {}
-            }
-            q.guessYear = this._eraPctToYear(virtualPct);
-            this._updateEraDockNeedleOnly();
-          });
-          track.addEventListener('pointermove', (e) => {
-            if (!dragging || q.answered || q.finished) return;
-            const rect = track.getBoundingClientRect();
-            if (!rect || rect.width <= 0) return;
-            const pullUp = Math.max(0, rect.top - e.clientY);
-            const tier = pullUp >= 84 ? 2 : pullUp >= 32 ? 1 : 0;
-            const dxPct = ((e.clientX - lastX) / rect.width) * 100;
-            if (tier > 0) {
-              enteredFine = true;
-              const rate = tier === 2 ? 0.1 : 0.25;
-              virtualPct = clampPct(virtualPct + dxPct * rate);
-            } else if (enteredFine) {
-              virtualPct = clampPct(virtualPct + dxPct);
+      const submitBtn = dock.querySelector('#act-era-dock-submit');
+      if (submitBtn) {
+        submitBtn.onclick = () => {
+          if (!this.challenge || this.challenge.variant !== 'era') return;
+          if (!this.challenge.answered) this._evaluateEraGuess();
+          else {
+            this.challenge.index++;
+            if (this.challenge.index >= this.challenge.deck.length) {
+              this._finishEraChallenge();
             } else {
-              virtualPct = clampPct(((e.clientX - rect.left) / rect.width) * 100);
+              this.presentEraRound();
             }
-            lastX = e.clientX;
-            q._precisionTier = tier;
-            setPrecisionAttr(tier);
-            q.guessYear = this._eraPctToYear(virtualPct);
-            this._updateEraDockNeedleOnly();
-          });
-          const stopDrag = () => {
-            if (!dragging) return;
-            dragging = false;
-            enteredFine = false;
-            q._precisionTier = 0;
-            setPrecisionAttr(0);
-            track.classList.remove('is-dragging');
-            this._updateEraDockNeedleOnly();
-          };
-          track.addEventListener('pointerup', stopDrag);
-          track.addEventListener('pointercancel', stopDrag);
+          }
+        };
+      }
 
-          let wheelAcc = 0;
-          track.addEventListener(
-            'wheel',
-            (e) => {
-              if (q.answered || q.finished) return;
-              if (typeof e.preventDefault === 'function') e.preventDefault();
-              if (typeof e.stopPropagation === 'function') e.stopPropagation();
-              const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-              if (!raw) return;
-              wheelAcc += raw;
-              if (Math.abs(wheelAcc) < 24) return;
-              const dir = wheelAcc > 0 ? 1 : -1;
-              wheelAcc = 0;
-              this._shiftEraGuessYear(dir * (e.shiftKey ? 1 : 5));
-            },
-            { passive: false }
-          );
+      const yearInput = dock.querySelector('#inp-era-year');
+      if (yearInput && !answered) {
+        const commitYearInput = () => {
+          const raw = String(yearInput.value || '').trim();
+          if (/^-?\d+$/.test(raw)) {
+            this._setEraGuessYear(Number(raw), { fromInput: false, reveal: true });
+          } else {
+            this._updateEraDockNeedleOnly({ fromInput: false });
+          }
+        };
+        yearInput.addEventListener('input', () => {
+          const raw = String(yearInput.value || '').trim();
+          if (/^-?\d+$/.test(raw)) {
+            const num = Number(raw);
+            if (num !== 0 && num >= ERA_MIN_YEAR && num <= ERA_MAX_YEAR) {
+              this._setEraGuessYear(num, { fromInput: true, reveal: true });
+            }
+          }
+        });
+        yearInput.addEventListener('change', commitYearInput);
+        yearInput.addEventListener('blur', commitYearInput);
+        yearInput.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowUp' && Number(yearInput.value) === -1) {
+            e.preventDefault();
+            e.stopPropagation();
+            this._setEraGuessYear(1, { fromInput: false, reveal: true });
+            return;
+          }
+          if (e.key === 'ArrowDown' && Number(yearInput.value) === 1) {
+            e.preventDefault();
+            e.stopPropagation();
+            this._setEraGuessYear(-1, { fromInput: false, reveal: true });
+            return;
+          }
+          if (
+            e.key === 'ArrowLeft' ||
+            e.key === 'ArrowRight' ||
+            e.key === 'ArrowUp' ||
+            e.key === 'ArrowDown'
+          ) {
+            e.stopPropagation();
+            return;
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            commitYearInput();
+            yearInput.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            this._updateEraDockNeedleOnly({ fromInput: false });
+            yearInput.blur();
+          }
+        });
+      }
+
+      const mobEditBtn = dock.querySelector('#act-era-year-edit');
+      if (mobEditBtn && !answered) {
+        mobEditBtn.onclick = () => this._openEraMobileYearEditor();
+      }
+      const mobForm = dock.querySelector('#era-mobile-year-editor');
+      if (mobForm) {
+        const mobEraBtn = dock.querySelector('#act-era-mobile-era');
+        const mobCloseBtn = dock.querySelector('#act-era-mobile-year-close');
+        const mobInp = dock.querySelector('#inp-era-mobile-year');
+        if (mobEraBtn) {
+          mobEraBtn.onclick = () => {
+            this._eraMobileYearBce = !this._eraMobileYearBce;
+            this._syncEraMobileYearEditorLocale();
+            if (mobInp) mobInp.focus();
+          };
+        }
+        if (mobCloseBtn) {
+          mobCloseBtn.onclick = () => this._closeEraMobileYearEditor();
+        }
+        mobForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          this._commitEraMobileYearEditor();
+        });
+        if (mobInp) {
+          mobInp.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              this._closeEraMobileYearEditor();
+            }
+          });
+        }
+        if (!this._eraMobDocBound && typeof document !== 'undefined') {
+          this._eraMobDocBound = true;
+          document.addEventListener('pointerdown', (e) => {
+            const d = this._id && this._id('era-quiz-dock');
+            if (
+              d &&
+              d.classList.contains('is-era-mobile-year-editing') &&
+              !(
+                e &&
+                e.target &&
+                e.target.closest &&
+                e.target.closest('#era-mobile-year-editor, #act-era-year-edit')
+              )
+            ) {
+              this._closeEraMobileYearEditor();
+            }
+          });
         }
       }
+
+      const scrubberBox = dock.querySelector('.era-dock-scrubber');
+      const viewport = dock.querySelector('#era-ruler-viewport');
+      const content = dock.querySelector('#era-ruler-content');
+      const track = dock.querySelector('#era-ruler-track');
+
+      if (track && !answered) {
+        let activeId = null;
+        let dragging = false;
+        let rect = null;
+        let mousePan = false;
+        let hold = null;
+        let panDir = 0;
+        let panX = 0;
+        const pid = (e) =>
+          e && e.pointerId !== undefined ? e.pointerId : activeId !== null ? activeId : 'p';
+        const vpRect = () =>
+          (viewport && viewport.getBoundingClientRect()) || track.getBoundingClientRect();
+        const stopPan = () => {
+          panDir = 0;
+          if (this._eraRulerPanRaf !== null && this._eraRulerPanRaf !== undefined) {
+            cancelAnimationFrame(this._eraRulerPanRaf);
+            this._eraRulerPanRaf = null;
+          }
+          this._eraRulerPanActive = false;
+        };
+        const clearHold = () => {
+          if (this._eraRulerHoldTimer) {
+            clearTimeout(this._eraRulerHoldTimer);
+            this._eraRulerHoldTimer = null;
+          }
+          stopPan();
+          const h = hold;
+          hold = null;
+          return h;
+        };
+        const scrubAt = (cx) => {
+          const r =
+            mousePan || (hold && hold.z) || !(rect && rect.width)
+              ? track.getBoundingClientRect()
+              : rect;
+          if (!r || r.width <= 0) return;
+          const pct = Math.max(0, Math.min(100, ((cx - r.left) / r.width) * 100));
+          const yr = this._eraPctToYear(pct);
+          this._setEraGuessYear(yr, { fromInput: false, reveal: false });
+        };
+        const panStep = () => {
+          this._eraRulerPanRaf = null;
+          const v = q._rulerView;
+          if (!panDir || !dragging || q.answered || q.finished || !v) {
+            this._eraRulerPanActive = false;
+            return;
+          }
+          const d = (v.end - v.start) * 0.012 * panDir;
+          this._setEraRulerView(v.start + d, v.end + d);
+          scrubAt(panX);
+          if (Math.abs(q._rulerView.start - v.start) < 1e-9) {
+            panDir = 0;
+            this._eraRulerPanActive = false;
+            return;
+          }
+          this._eraRulerPanActive = true;
+          this._eraRulerPanRaf = requestAnimationFrame(panStep);
+        };
+
+        track.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.cancelable !== false) e.preventDefault();
+          },
+          { passive: false }
+        );
+        track.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+        });
+        track.addEventListener('selectstart', (e) => {
+          e.preventDefault();
+        });
+
+        track.addEventListener('pointerdown', (e) => {
+          if (q.answered || q.finished) return;
+          if (typeof e.button === 'number' && e.button !== 0) return;
+          if (activeId !== null && pid(e) !== activeId) return;
+          const r = track.getBoundingClientRect();
+          if (!r || r.width <= 0) return;
+          if (e.cancelable !== false) e.preventDefault();
+          activeId = pid(e);
+          dragging = true;
+          clearHold();
+          rect = r;
+          const view = q._rulerView || { start: 0, end: 1 };
+          mousePan = e.pointerType === 'mouse' && view.end - view.start < 1;
+          track.classList.add('is-dragging');
+          if (typeof track.setPointerCapture === 'function' && e.pointerId !== undefined) {
+            try {
+              track.setPointerCapture(e.pointerId);
+            } catch (_) {}
+          }
+          scrubAt(e.clientX);
+          if (e.pointerType === 'touch') {
+            const vr = vpRect();
+            const prevView = { start: view.start, end: view.end };
+            const p = Math.max(
+              0,
+              Math.min(1, (e.clientX - vr.left) / Math.max(1, vr.width))
+            );
+            const h = { x: e.clientX, x0: e.clientX, prev: prevView, z: false };
+            hold = h;
+            this._eraRulerHoldTimer = setTimeout(() => {
+              this._eraRulerHoldTimer = null;
+              if (!hold || hold !== h || !dragging || q.answered || q.finished) return;
+              const curV = q._rulerView || { start: 0, end: 1 };
+              const curSpan = curV.end - curV.start;
+              const ns = Math.max(ERA_RULER_MIN_SPAN, curSpan / 8);
+              const st = curV.start + p * (curSpan - ns);
+              h.z = true;
+              this._eraRulerHoldPrevView = prevView;
+              this._setEraRulerView(st, st + ns);
+              const vpEl = dock.querySelector('#era-ruler-viewport');
+              const mobEl = dock.querySelector('.era-mobile-bubble');
+              if (vpEl) vpEl.classList.add('is-hold-zoom');
+              if (mobEl) mobEl.classList.add('is-hold-zoom');
+              scrubAt(h.x);
+            }, ERA_RULER_HOLD_ZOOM_DELAY_MS);
+          }
+        });
+
+        track.addEventListener('pointermove', (e) => {
+          if (!dragging || pid(e) !== activeId || q.answered || q.finished) return;
+          if (hold) {
+            hold.x = e.clientX;
+            if (!hold.z && Math.abs(e.clientX - hold.x0) > 8) clearHold();
+          }
+          let cx = e.clientX;
+          if (mousePan || (hold && hold.z)) {
+            const vr = vpRect();
+            const right = vr.left + vr.width;
+            if (mousePan) cx = Math.max(vr.left, Math.min(right, cx));
+            panX = cx;
+            panDir = scrubberEdgeDirection(panX, vr, mousePan ? 48 : 24);
+            if (!panDir) stopPan();
+            else if (!this._eraRulerPanActive && this._eraRulerPanRaf == null) {
+              this._eraRulerPanActive = true;
+              this._eraRulerPanRaf = requestAnimationFrame(panStep);
+            }
+          }
+          scrubAt(cx);
+        });
+
+        const stopDrag = (e, cancel) => {
+          if (activeId === null || (e && pid(e) !== activeId)) return;
+          activeId = null;
+          const h = clearHold();
+          if (!dragging) return;
+          dragging = false;
+          rect = null;
+          track.classList.remove('is-dragging');
+          const vpEl = dock.querySelector('#era-ruler-viewport');
+          const mobEl = dock.querySelector('.era-mobile-bubble');
+          if (vpEl) vpEl.classList.remove('is-hold-zoom');
+          if (mobEl) mobEl.classList.remove('is-hold-zoom');
+          this._eraRulerHoldPrevView = null;
+          if (h && h.z) {
+            this._setEraRulerView(h.prev.start, h.prev.end);
+          } else if (!cancel && !mousePan) {
+            this._revealEraRulerYear();
+          }
+          mousePan = false;
+          this._updateEraDockNeedleOnly();
+        };
+        track.addEventListener('pointerup', (e) => stopDrag(e, false));
+        track.addEventListener('pointercancel', (e) => stopDrag(e, true));
+
+        const wheelTarget = scrubberBox || viewport || track;
+        wheelTarget.addEventListener(
+          'wheel',
+          (e) => {
+            if (q.answered || q.finished) return;
+            if (e.ctrlKey || e.metaKey) return;
+            const dm = e.deltaMode;
+            const dy = Number(e.deltaY) || 0;
+            const dx = Number(e.deltaX) || 0;
+            if (!dy && !dx) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (dragging) return;
+            if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+              if (!viewport || !q._rulerView || q._rulerView.end - q._rulerView.start >= 1) {
+                return;
+              }
+              const delta = dx || dy;
+              viewport.scrollLeft +=
+                delta * (dm === 1 ? 16 : dm === 2 ? viewport.clientWidth || 300 : 1);
+              return;
+            }
+            const vr = vpRect();
+            if (!vr || vr.width <= 0) return;
+            const view = q._rulerView || { start: 0, end: 1 };
+            const span = view.end - view.start;
+            const unit = dm === 1 ? 18 : dm === 2 ? 240 : 1;
+            const scaled = Math.max(-220, Math.min(220, dy * unit));
+            const nextSpan = Math.max(
+              ERA_RULER_MIN_SPAN,
+              Math.min(1, span * Math.exp(scaled * 0.002))
+            );
+            if (Math.abs(nextSpan - span) < 1e-6) return;
+            const cx = e.clientX != null ? e.clientX : vr.left + vr.width * 0.5;
+            const p = Math.max(0, Math.min(1, (cx - vr.left) / vr.width));
+            const nextStart = view.start + p * (span - nextSpan);
+            this._setEraRulerView(nextStart, nextStart + nextSpan);
+          },
+          { passive: false }
+        );
+        wheelTarget.addEventListener('dblclick', () => {
+          if (q.answered || q.finished) return;
+          this._setEraRulerView(0, 1);
+        });
+
+        if (viewport && content) {
+          viewport.addEventListener('scroll', () => {
+            if (!content.clientWidth || !q._rulerView) return;
+            const span = q._rulerView.end - q._rulerView.start;
+            if (span >= 1) return;
+            const start = Math.max(
+              0,
+              Math.min(1 - span, viewport.scrollLeft / content.clientWidth)
+            );
+            q._rulerView = { start, end: start + span };
+            this._syncEraZoomTicks();
+            const curPct = this._eraYearToPct(
+              q.guessYear != null ? q.guessYear : ERA_DEFAULT_GUESS
+            );
+            this._positionEraFloatBubble(
+              q.answered && cur
+                ? (this._eraYearToPct(cur.startYear) + this._eraYearToPct(cur.endYear)) * 0.5
+                : curPct
+            );
+          });
+        }
+      }
+      this._setEraRulerView(q._rulerView.start, q._rulerView.end);
     }
 
-    _updateEraDockNeedleOnly() {
+    _updateEraDockNeedleOnly({ fromInput = false } = {}) {
       const dock = this._id('era-quiz-dock');
       const q = this.challenge;
-      if (!dock || !q || q.variant !== 'era' || typeof dock.querySelector !== 'function') return;
+      if (!dock || !q || q.variant !== 'era') return;
       const isEn = this.locale === 'en';
       const isNarrow = this._getEraDockTier() === 0;
       const guessYear = q.guessYear != null ? q.guessYear : ERA_DEFAULT_GUESS;
@@ -948,51 +1569,41 @@
       const yearLbl = isEn
         ? formatYearShort(this, guessYear)
         : this._zh(this.formatYear(guessYear));
-      const baseBubbleText = guessDynLbl ? `${yearLbl} · ${guessDynLbl}` : yearLbl;
-      const precisionTier = !q.answered ? q._precisionTier || 0 : 0;
-      const precisionTag =
-        precisionTier === 2
-          ? isEn
-            ? ' · Ultra'
-            : this._zh(' · 超精调')
-          : precisionTier === 1
-            ? isEn
-              ? ' · Fine'
-              : this._zh(' · 精调')
-            : '';
-      const bubbleText = `${baseBubbleText}${precisionTag}`;
+      const bubbleText = guessDynLbl ? `${yearLbl} · ${guessDynLbl}` : yearLbl;
 
       const floatBubble = dock.querySelector('.era-float-bubble');
       if (floatBubble && !q.answered) {
         floatBubble.textContent = bubbleText;
-        floatBubble.style.left = `clamp(96px, ${guessPct.toFixed(3)}%, calc(100% - 96px))`;
-        if (floatBubble.classList && typeof floatBubble.classList.toggle === 'function') {
-          floatBubble.classList.toggle('is-edge-clamped', guessPct < 12 || guessPct > 88);
-          floatBubble.classList.toggle('is-precision', precisionTier > 0);
-        }
+        this._positionEraFloatBubble(guessPct);
       }
       const mobBubble = dock.querySelector('.era-mobile-bubble');
       if (mobBubble) {
-        mobBubble.textContent = bubbleText;
-        if (mobBubble.classList && typeof mobBubble.classList.toggle === 'function') {
-          mobBubble.classList.toggle('is-precision', precisionTier > 0);
+        const mobMain = mobBubble.querySelector('.era-mob-main');
+        if (mobMain) {
+          mobMain.textContent = bubbleText;
+        } else {
+          mobBubble.textContent = bubbleText;
         }
+      }
+      if (!fromInput) {
+        const yearInput = dock.querySelector('#inp-era-year');
+        if (yearInput) yearInput.value = String(guessYear);
       }
       const needle = dock.querySelector('.era-guess-needle');
       if (needle) needle.style.left = `${guessPct.toFixed(3)}%`;
       const track = dock.querySelector('#era-ruler-track');
       if (track) track.setAttribute('aria-valuenow', String(guessYear));
-      if (typeof dock.querySelectorAll === 'function') {
-        for (const band of dock.querySelectorAll('.era-band')) {
-          band.classList.toggle('is-selected', Boolean(guessDyn && band.dataset.dyn === guessDyn.key));
-        }
+      for (const band of dock.querySelectorAll('.era-band')) {
+        band.classList.toggle('is-selected', Boolean(guessDyn && band.dataset.dyn === guessDyn.key));
       }
     }
 
     _evaluateEraGuess() {
+      this._clearEraRulerHold();
+      this._closeEraMobileYearEditor();
       const q = this.challenge;
       if (!q || q.variant !== 'era' || q.answered || q.index >= q.deck.length) return;
-      q._precisionTier = 0;
+      q._rulerView = { start: 0, end: 1 };
       q.answered = true;
 
       const cur = q.deck[q.index];
@@ -1017,6 +1628,24 @@
         hintUsed: Boolean(q.hintUsed),
         milestone: cur.milestone,
       };
+      if (q.isDaily && q.dailyDate && typeof this._saveDailyProgress === 'function') {
+        this._saveDailyProgress('era', q.dailyDate, {
+          index: q.index + 1,
+          score: q.score,
+          history: q.history.map((e) =>
+            e
+              ? {
+                  guessYear: e.guessYear,
+                  errYears: e.errYears,
+                  dir: e.dir,
+                  basePts: e.basePts,
+                  pts: e.pts,
+                  hintUsed: e.hintUsed,
+                }
+              : null
+          ),
+        });
+      }
 
       const vf = this._id('viewport-frame');
       if (vf) vf.classList.add('is-challenge-answered');
@@ -1125,14 +1754,15 @@
         hist[0]
       );
       const bestErr = Math.round(Number(best.errYears) || 0);
+      const bestYear = this._clampYearToDynasty(best.dynasty, best.focusYear);
       if (this.locale === 'en') {
         const dynEn = this.dynastyName(best.dynasty);
-        const yrEn = formatYearShort(this, best.focusYear);
+        const yrEn = formatYearShort(this, bestYear);
         const tag = bestErr === 0 ? 'Exact Span' : 'Closest';
         return `Mean error ${avgErr} yr · ${tag} ${dynEn} (${yrEn}, ${bestErr} yr) — Scorecard poster ready.`;
       }
       const dynZh = this._zh(this.dynastyBadge(best.dynasty));
-      const yrZh = formatYearShort(this, best.focusYear);
+      const yrZh = formatYearShort(this, bestYear);
       const tagZh = bestErr === 0 ? '正中当期' : '最佳';
       return this._zh(
         `均差 ${avgErr} 年 · ${tagZh} ${dynZh}（${yrZh} · ${bestErr} 年）—— 已备好你的断代藏书票`
@@ -1140,8 +1770,11 @@
     }
 
     _finishEraChallenge() {
+      this._clearEraRulerHold();
+      this._closeEraMobileYearEditor();
       const q = this.challenge;
       if (!q || q.variant !== 'era') return;
+      q._rulerView = { start: 0, end: 1 };
       q.finished = true;
       const vf = this._id('viewport-frame');
       if (vf) vf.classList.add('is-challenge-finished');
@@ -1152,124 +1785,103 @@
       const hintRow = this._id('challenge-era-hint-row');
       if (hintRow) hintRow.classList.add('is-hidden');
 
-      const total = q.deck.length * ERA_ROUND_MAX;
-      const rankRaw =
-        q.score >= 85
-          ? this.uiStr('era_title_850', '翰林学士 · 贯通古今')
-          : q.score >= 65
-            ? this.uiStr('era_title_650', '翰林编修 · 谙熟兴替')
-            : q.score >= 40
-              ? this.uiStr('era_title_400', '翰林检讨 · 略识历代')
-              : this.uiStr('era_title_0', '国子监生 · 不妨多览史志');
-      const sepIdx = rankRaw.indexOf(' · ');
-      const rankTitle = sepIdx >= 0 ? rankRaw.slice(0, sepIdx).trim() : rankRaw;
-      const rankSub = sepIdx >= 0 ? rankRaw.slice(sepIdx + 3).trim() : '';
-
-      this._id('challenge-points').textContent = `${this.uiStr('quiz_score', '得分')} ${q.score}`;
-      this._id('challenge-question').innerHTML =
-        `<div class="era-finish-hero">` +
-        `  <div class="era-finish-rank-col">` +
-        `    <div class="era-finish-rank">${escHtml(rankTitle)}</div>` +
-        (rankSub ? `<div class="era-finish-sub">${escHtml(rankSub)}</div>` : '') +
-        `  </div>` +
-        `  <div class="era-finish-score-col"><span class="era-finish-num">${q.score}</span><span class="era-finish-denom">/ ${total}</span></div>` +
-        `</div>`;
-
-      const againMsg = escHtml(this._formatEraChallengeFinishSummary());
-      const starCta = escHtml(
-        this.uiStr('quiz_star_cta', '喜欢这个小挑战？去 GitHub 点颗 ★ Star')
-      );
-      this._id('challenge-verdict').innerHTML =
-        `<span class="challenge-finish-verdict"><span>${againMsg}</span>` +
-        `<a class="challenge-star-link" href="https://github.com/DeanChensj/jiangshan-map" target="_blank" rel="noopener noreferrer">${starCta}</a></span>`;
-
-      const recapEl = this._id('challenge-era-recap');
-      if (recapEl) {
+      const histAll = Array.isArray(q.history) ? q.history.filter((e) => e && e.dynasty) : [];
+      const avgErr = histAll.length
+        ? Math.round(histAll.reduce((acc, e) => acc + (Number(e.errYears) || 0), 0) / histAll.length)
+        : 0;
+      const renderEraRecap = () => {
+        const recapEl = this._id('challenge-era-recap');
+        if (!recapEl) return;
         const hist = (q.history || []).filter((e) => e && e.dynasty);
-        if (hist.length) {
-          const recapTitle =
-            this.locale === 'en' ? 'Jump to any round on map' : '点击任一题直跳该年舆图';
-          const pillsHtml = hist
-            .map((e) => {
-              const dynLbl =
-                this.locale === 'en'
-                  ? EN_BAND_SHORT[e.dynasty.key] || this.dynastyBadge(e.dynasty)
-                  : this._zh(this.dynastyBadge(e.dynasty));
-              const yrLbl = formatYearShort(this, e.focusYear);
-              const errLbl =
-                e.errYears === 0
-                  ? this.locale === 'en'
-                    ? '0y'
-                    : '0年'
-                  : this.locale === 'en'
-                    ? `${e.errYears}y`
-                    : `${e.errYears}年`;
-              const tierCls =
-                e.pts >= 17 ? 'is-great' : e.pts >= 10 ? 'is-mid' : 'is-far';
-              return (
-                `<button type="button" class="era-recap-pill" data-year="${e.focusYear}" title="${escHtml(
-                  this.locale === 'en' ? `Explore ${yrLbl}` : `跳转查看 ${yrLbl}`
-                )}">` +
-                `<span class="era-recap-dot ${tierCls}" aria-hidden="true"></span>` +
-                `<span>${escHtml(dynLbl)} · ${escHtml(yrLbl)}</span>` +
-                `<span class="era-recap-err">${escHtml(errLbl)}</span>` +
-                `</button>`
-              );
-            })
-            .join('');
-          recapEl.innerHTML =
-            `<div class="era-recap-heading">${escHtml(recapTitle)}</div>` +
-            `<div class="era-recap-list">${pillsHtml}</div>`;
-          recapEl.classList.remove('is-hidden');
-          if (typeof recapEl.querySelectorAll === 'function') {
-            for (const pill of recapEl.querySelectorAll('.era-recap-pill')) {
-              pill.onclick = () => {
-                const yr = Number(pill.dataset.year);
-                this._preChallengeView = null;
-                this.stopChallenge(false);
-                if (Number.isFinite(yr)) this.jumpToYear(yr);
-              };
-            }
-          }
-        } else {
+        if (!hist.length) {
           recapEl.classList.add('is-hidden');
+          return;
         }
-      }
+        const recapTitle =
+          this.locale === 'en' ? 'Jump to any round on map' : '点击任一题直跳该年舆图';
+        const pillsHtml = hist
+          .map((e) => {
+            const dynLbl =
+              this.locale === 'en'
+                ? EN_BAND_SHORT[e.dynasty.key] || this.dynastyBadge(e.dynasty)
+                : this._zh(this.dynastyBadge(e.dynasty));
+            const recapYear = this._clampYearToDynasty(e.dynasty, e.focusYear);
+            const yrLbl = formatYearShort(this, recapYear);
+            const errLbl =
+              e.errYears === 0
+                ? this.locale === 'en'
+                  ? '0y'
+                  : '0年'
+                : this.locale === 'en'
+                  ? `${e.errYears}y`
+                  : `${e.errYears}年`;
+            const tierCls =
+              e.pts >= 17 ? 'is-great' : e.pts >= 10 ? 'is-mid' : 'is-far';
+            return (
+              `<button type="button" class="era-recap-pill" data-year="${recapYear}" title="${escHtml(
+                this.locale === 'en' ? `Explore ${yrLbl}` : `跳转查看 ${yrLbl}`
+              )}">` +
+              `<span class="era-recap-dot ${tierCls}" aria-hidden="true"></span>` +
+              `<span>${escHtml(dynLbl)} · ${escHtml(yrLbl)}</span>` +
+              `<span class="era-recap-err">${escHtml(errLbl)}</span>` +
+              `</button>`
+            );
+          })
+          .join('');
+        recapEl.innerHTML =
+          `<div class="era-recap-heading">${escHtml(recapTitle)}</div>` +
+          `<div class="era-recap-list">${pillsHtml}</div>`;
+        recapEl.classList.remove('is-hidden');
+        for (const pill of recapEl.querySelectorAll('.era-recap-pill')) {
+          pill.onclick = () => {
+            const yr = Number(pill.dataset.year);
+            this._preChallengeView = null;
+            this.stopChallenge(false);
+            if (Number.isFinite(yr)) this.jumpToYear(yr);
+          };
+        }
+      };
 
-      const shareBtn = this._id('act-share-quiz');
-      if (shareBtn) {
-        shareBtn.textContent = this.uiStr('quiz_share_btn', '生成战绩藏书票');
-        shareBtn.classList.remove('is-hidden');
-        shareBtn.onclick = () => this._openQuizPoster();
-      }
-      const nextBtn = this._id('act-next-round');
-      if (nextBtn) {
-        nextBtn.classList.remove('is-hidden');
-        nextBtn.classList.add('subtle');
-        nextBtn.classList.remove('accent');
-        nextBtn.textContent = this.uiStr('quiz_again', '再来一局');
-        nextBtn.onclick = () => {
-          nextBtn.onclick = null;
-          this.startEraChallenge();
-        };
-      }
-      this._id('challenge-result').classList.remove('is-hidden');
-      if (typeof this._syncChallengeMobileDock === 'function') {
-        this._syncChallengeMobileDock();
-      }
-      if (this.locale === 'zh-tw') this._applyZhHantDom(this._id('challenge-card'));
-      if (
-        typeof window !== 'undefined' &&
-        window.JiangshanQuizPoster &&
-        typeof window.JiangshanQuizPoster.refreshIfOpen === 'function'
-      ) {
-        window.JiangshanQuizPoster.refreshIfOpen(this);
-      }
+      this._finalizeChallengeFinish({
+        variant: 'era',
+        dailySummary: {
+          score: q.score,
+          avgErr,
+          pts: histAll.map((e) => e.pts),
+        },
+        renderQuestion: (cur, rankRaw) => {
+          const total = cur.deck.length * ERA_ROUND_MAX;
+          const sepIdx = rankRaw.indexOf(' · ');
+          const rankTitle = sepIdx >= 0 ? rankRaw.slice(0, sepIdx).trim() : rankRaw;
+          const rankSub = sepIdx >= 0 ? rankRaw.slice(sepIdx + 3).trim() : '';
+          return (
+            `<div class="era-finish-hero">` +
+            `  <div class="era-finish-rank-col">` +
+            `    <div class="era-finish-rank">${escHtml(rankTitle)}</div>` +
+            (rankSub ? `<div class="era-finish-sub">${escHtml(rankSub)}</div>` : '') +
+            `  </div>` +
+            `  <div class="era-finish-score-col"><span class="era-finish-num">${cur.score}</span><span class="era-finish-denom">/ ${total}</span></div>` +
+            `</div>`
+          );
+        },
+        againMsg: this._formatEraChallengeFinishSummary(),
+        afterVerdict: renderEraRecap,
+        onAgain: () => this.startEraChallenge({ freePractice: true }),
+        showShareActions: true,
+        subtleNext: true,
+      });
     }
 
     _handleEraQuizKeydown(e) {
       const q = this.challenge;
       if (!q || q.variant !== 'era') return false;
+      const target = e && e.target;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return false;
+      }
       if (q.finished) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -1295,7 +1907,11 @@
       }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        const nextBtn = this._id('act-next-round');
+        const dock = this._id('era-quiz-dock');
+        const nextBtn =
+          (dock && dock.querySelector('#act-era-dock-submit')) ||
+          this._id('act-era-dock-submit') ||
+          this._id('act-next-round');
         if (nextBtn) nextBtn.click();
         return true;
       }

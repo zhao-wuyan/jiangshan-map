@@ -16,7 +16,6 @@
       : null;
   const RING_BBOX_WEAK = new WeakMap();
   const SHAPE_BBOX_WEAK = new WeakMap();
-  const SHAPE_SIG_WEAK = new WeakMap();
   const PREF_BOUNDARY_MESH_CACHE = new WeakMap();
   const setSvgAttribute = (node, name, value) => {
     const text = String(value);
@@ -932,10 +931,13 @@
       this._clearCorridor();
       if (typeof this.closeAnnotateBar === 'function') this.closeAnnotateBar();
       const needEra = Boolean(opts && opts.variant === 'era');
+      const needLore =
+        !needEra && typeof this._isLoreDetailLoaded === 'function' && !this._isLoreDetailLoaded();
       if (
         this._isQuizLoaded() &&
         this._isGenealogyLoaded() &&
-        (!needEra || this._isEraQuizLoaded())
+        (!needEra || this._isEraQuizLoaded()) &&
+        !needLore
       ) {
         this.startChallenge(opts);
         return Promise.resolve(true);
@@ -944,9 +946,10 @@
       this._openingChallenge = true;
       const loads = [this._ensureQuiz(), this._ensureGenealogy()];
       if (needEra) loads.push(this._ensureEraQuiz());
+      if (needLore) loads.push(this._ensureLoreDetail().catch(() => false));
       this._challengeReadyPromise = Promise.all(loads).then(
-        ([quizOk, genOk, eraOk]) => {
-          const ok = Boolean(quizOk && genOk && (!needEra || eraOk));
+        ([quizOk, genOk, extraOk]) => {
+          const ok = Boolean(quizOk && genOk && (!needEra || extraOk));
           this._openingChallenge = false;
           if (ok && !this.challenge && typeof this.startChallenge === 'function') {
             this.startChallenge(opts);
@@ -1202,6 +1205,58 @@
       });
     }
 
+    _openPolity(title, opts = {}) {
+      const seq = (this._polityOpenSeq = (this._polityOpenSeq || 0) + 1);
+      if (typeof this.openPolity === 'function') {
+        this._clearLazyRetryListener();
+        return this.openPolity(title, opts);
+      }
+      const startYear = this.year;
+      const startPerson = this.activePerson;
+      const startChallenge = this.challenge;
+      return this._ensureGenealogy().then((ok) => {
+        if (
+          seq !== this._polityOpenSeq ||
+          this.year !== startYear ||
+          (this.activePerson && this.activePerson !== startPerson) ||
+          (this.challenge && this.challenge !== startChallenge)
+        ) {
+          return null;
+        }
+        if (ok && typeof this.openPolity === 'function') {
+          this._clearLazyRetryListener();
+          return this.openPolity(title, opts);
+        }
+        this._showLazyLoadFailure('genealogy', () => this._openPolity(title, opts));
+        return null;
+      });
+    }
+
+    _openPolityByKey(key) {
+      const seq = (this._polityOpenSeq = (this._polityOpenSeq || 0) + 1);
+      if (typeof this.openPolityByKey === 'function') {
+        this._clearLazyRetryListener();
+        return this.openPolityByKey(key);
+      }
+      const startPerson = this.activePerson;
+      const startChallenge = this.challenge;
+      return this._ensureGenealogy().then((ok) => {
+        if (
+          seq !== this._polityOpenSeq ||
+          (this.activePerson && this.activePerson !== startPerson) ||
+          (this.challenge && this.challenge !== startChallenge)
+        ) {
+          return null;
+        }
+        if (ok && typeof this.openPolityByKey === 'function') {
+          this._clearLazyRetryListener();
+          return this.openPolityByKey(key);
+        }
+        this._showLazyLoadFailure('genealogy', () => this._openPolityByKey(key));
+        return null;
+      });
+    }
+
     _clearLazyRetryListener() {
       if (
         this._lazyRetryHandler &&
@@ -1244,6 +1299,21 @@
         footEl.classList.add('is-hidden');
       }
       const subEl = this._id('genealogy-sub');
+      let retrying = false;
+      const triggerRetry = () => {
+        if (retrying) return;
+        retrying = true;
+        const btn = this._id('act-retry-lazy');
+        if (btn) {
+          btn.disabled = true;
+          if (typeof btn.setAttribute === 'function') {
+            btn.setAttribute('aria-busy', 'true');
+          }
+          btn.textContent = isEn ? 'Retrying…' : this._zh('重试中…');
+        }
+        this._clearLazyRetryListener();
+        return retryFn();
+      };
       if (subEl) {
         const msg = isEn
           ? 'Network offline. Reconnect or retry loading.'
@@ -1256,8 +1326,8 @@
         if (retryBtn) {
           retryBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            this._clearLazyRetryListener();
-            retryFn();
+            if (retryBtn.disabled) return;
+            triggerRetry();
           });
         }
       }
@@ -1266,10 +1336,7 @@
       if (vf) vf.classList.add('has-active-genealogy');
       this._syncMobileOverlayState();
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-        const onOnline = () => {
-          this._clearLazyRetryListener();
-          return retryFn();
-        };
+        const onOnline = () => triggerRetry();
         this._lazyRetryHandler = onOnline;
         window.addEventListener('online', onOnline, { once: true });
       }
@@ -1311,6 +1378,7 @@
           }
           this._loreDetailLoaded = true;
           this.searchIndex = null;
+          this._resolvePlaceCache = null;
           this._showcasePoolCache = null;
           this._soloPersonEventsCache = null;
           this._milestonePersonTokensZh = null;
@@ -1644,6 +1712,10 @@
         }
         if (p.modernZh && p.modernEn) map[p.modernZh] = p.modernEn;
         if (p.rangeZh && p.rangeEn) map[p.rangeZh] = p.rangeEn;
+        for (const loc of p.eraLocations || []) {
+          if (loc && loc.modernZh && loc.modernEn) map[loc.modernZh] = loc.modernEn;
+          if (loc && loc.rangeZh && loc.rangeEn) map[loc.rangeZh] = loc.rangeEn;
+        }
         if (p.chokepointZh && p.chokepointEn) map[p.chokepointZh] = p.chokepointEn;
       }
       // 2b. Settlement era-dependent names
@@ -2457,8 +2529,8 @@
       if (lblMilestones.parentElement) {
         lblMilestones.parentElement.title =
           this.locale === 'en'
-            ? 'When off, timeline stepping & autoplay stop only at territory changes'
-            : this._zh('关闭后，时间轴步进与播放仅停靠疆域变化节点');
+            ? 'When off, chronicle clicks, stepping & autoplay show territory changes without event popups'
+            : this._zh('关闭后，点击右侧大事记、时间轴步进与播放仅看疆域变化，不弹图上浮签');
       }
       const lblReset = this._id('lbl-reset-camera') || this._id('act-reset-camera');
       lblReset.textContent = this.uiStr('btn_reset', '复位视图');
@@ -2524,6 +2596,18 @@
       setMoreCopy('sub-more-story', 'From textbook maps to Jiangshan (ZH)', '从课本插图到开源历史地图');
       setMoreCopy('lbl-more-contact', 'Feedback', '留言勘误');
       setMoreCopy('sub-more-contact', 'Guestbook · Report errors', '访客留言 · 纠错与建议反馈');
+      setMoreCopy('lbl-more-support', 'Support Maintenance', '支持维护');
+      setMoreCopy('sub-more-support', 'Free & ad-free · Buy me a tea', '免费无广告 · 请作者喝杯茶');
+      const supportLink = this._id('lnk-more-support');
+      if (supportLink) {
+        if (this.locale === 'en') {
+          supportLink.href = 'https://ko-fi.com/deanchensj';
+          supportLink.rel = 'noopener noreferrer';
+        } else {
+          supportLink.href = 'https://deanchen.me/support/';
+          supportLink.rel = 'noopener';
+        }
+      }
       setMoreCopy('lbl-more-github', 'GitHub Repository', 'GitHub 开源仓库');
       setMoreCopy('sub-more-github', 'DeanChensj/jiangshan-map · ★ Star', 'DeanChensj/jiangshan-map · ★ Star');
       if (typeof this._updateFeedbackUi === 'function') this._updateFeedbackUi();
@@ -2613,30 +2697,23 @@
               ? 'Person Chronicle · Key Life Milestones'
               : '点人溯事 · 生平大事记'
         : this.uiStr('trace_kicker', '点地溯源 · 古今政区沿革');
-      if (typeof this._syncQuizModeTabs === 'function') {
-        this._syncQuizModeTabs();
-      } else {
-        const modeTitle = this._id('challenge-mode-title');
-        if (modeTitle) {
-          const isEra = Boolean(this.challenge && this.challenge.variant === 'era');
-          modeTitle.textContent = isEra
-            ? this.locale === 'en'
-              ? 'Era Guess'
-              : this._zh('看图断代')
-            : this.locale === 'en'
-              ? 'Pinpoint'
-              : this._zh('舆图寻址');
-        }
-      }
+      if (typeof this._syncQuizModeTabs === 'function') this._syncQuizModeTabs();
       const quizLocaleText = [
         ['lbl-quiz-locate', 'Pinpoint', '舆图寻址'],
-        ['sub-quiz-locate', 'Locate ancient cities on the map', '点图辨古地名'],
+        ['sub-quiz-locate', 'Locate ancient cities', '点图辨古地名'],
         ['lbl-quiz-era', 'Era Guess', '看图断代'],
-        ['sub-quiz-era', 'Guess dynasty & year from a blind map', '盲图猜朝代年份'],
+        ['sub-quiz-era', 'Guess dynasty & year', '盲图猜朝代年份'],
+        ['txt-quiz-daily-head', 'Daily', '今日同卷'],
+        ['txt-quiz-daily-meta', 'Same 5 Qs', '全网同 5 题'],
+        ['badge-quiz-locate', 'Daily', '今日同卷'],
+        ['badge-quiz-era', 'Daily', '今日同卷'],
       ];
       for (const [id, enTxt, zhTxt] of quizLocaleText) {
         const el = this._id(id);
         if (el) el.textContent = this.locale === 'en' ? enTxt : this._zh(zhTxt);
+      }
+      if (typeof this._syncQuizPopoverDailySubtitles === 'function') {
+        this._syncQuizPopoverDailySubtitles();
       }
       const searchInp = this._id('inp-map-search');
       const searchBox = this._id('map-search-box');
@@ -4231,6 +4308,35 @@
       return locale === 'en' ? p.ancientEn : this._zh(p.ancientZh);
     }
 
+    _passLocation(p, year = this.year) {
+      if (!p) return null;
+      if (Array.isArray(p.eraLocations)) {
+        for (const loc of p.eraLocations) {
+          if (
+            (loc.from === undefined || year >= loc.from) &&
+            (loc.until === undefined || year < loc.until)
+          ) {
+            return {
+              coord: loc.coord || p.coord,
+              modernZh: loc.modernZh || p.modernZh,
+              modernEn: loc.modernEn || p.modernEn,
+              rangeZh: loc.rangeZh || p.rangeZh,
+              rangeEn: loc.rangeEn || p.rangeEn,
+              align: loc.align || p.align || 'r',
+            };
+          }
+        }
+      }
+      return {
+        coord: p.coord,
+        modernZh: p.modernZh,
+        modernEn: p.modernEn,
+        rangeZh: p.rangeZh,
+        rangeEn: p.rangeEn,
+        align: p.align || 'r',
+      };
+    }
+
     _settlementAncient(item, year = this.year) {
       if (!item) return '';
       if (Array.isArray(item.eraNames)) {
@@ -4259,12 +4365,16 @@
           return item.eraNames ? `${base}${this._settlementAncient(item, year)}` : base;
         })
         .join('');
-      const pMask = HistoricalAtlasController.STRATEGIC_PASSES.map((p) =>
-        (p.appear !== undefined && year < p.appear) ||
-        (p.vanish !== undefined && year >= p.vanish)
-          ? '0'
-          : this._passName(p, year, 'zh')
-      ).join('|');
+      const pMask = HistoricalAtlasController.STRATEGIC_PASSES.map((p) => {
+        if (
+          (p.appear !== undefined && year < p.appear) ||
+          (p.vanish !== undefined && year >= p.vanish)
+        ) {
+          return '0';
+        }
+        const loc = this._passLocation(p, year);
+        return `${this._passName(p, year, 'zh')}@${loc.coord[0]},${loc.coord[1]}`;
+      }).join('|');
       return `${sMask}:${pMask}`;
     }
 
@@ -4374,14 +4484,15 @@
             (p.vanish === undefined || this.year < p.vanish)
         );
         for (const p of activePasses) {
-          const [px, py] = this.projector.toScreen(p.coord[0], p.coord[1]);
+          const loc = this._passLocation(p, this.year);
+          const [px, py] = this.projector.toScreen(loc.coord[0], loc.coord[1]);
           const hasNearMilestone = (dynasty.milestones || []).some(
             (m) =>
               Math.abs(m.year - this.year) <= 8 &&
-              this._milestoneCoords(m).some((mc) => this.projector.greatCircleKm(p.coord, mc) <= 42)
+              this._milestoneCoords(m).some((mc) => this.projector.greatCircleKm(loc.coord, mc) <= 42)
           );
           const hasNearTrace =
-            this.activeTrace && this.projector.greatCircleKm(p.coord, this.activeTrace) <= 32;
+            this.activeTrace && this.projector.greatCircleKm(loc.coord, this.activeTrace) <= 32;
           const cls = [
             'settlement-node',
             'is-pass',
@@ -4402,13 +4513,13 @@
           pNode.dataset.passKey = p.key;
           const passDisplay = this._passName(p, this.year, this.locale);
           pNode.dataset.ancient = passDisplay;
-          pNode.dataset.modern = this.locale === 'en' ? p.modernEn : this._zh(p.modernZh);
-          pNode.dataset.remark = this.locale === 'en' ? p.rangeEn : this._zh(p.rangeZh);
+          pNode.dataset.modern = this.locale === 'en' ? loc.modernEn : this._zh(loc.modernZh);
+          pNode.dataset.remark = this.locale === 'en' ? loc.rangeEn : this._zh(loc.rangeZh);
           pNode.dataset.chokepoint =
             (this.locale === 'en' ? p.chokepointEn : this._zh(p.chokepointZh || '')) || '';
-          pNode.dataset.lng = String(p.coord[0]);
-          pNode.dataset.lat = String(p.coord[1]);
-          pNode.dataset.prefAlign = p.align || 'r';
+          pNode.dataset.lng = String(loc.coord[0]);
+          pNode.dataset.lat = String(loc.coord[1]);
+          pNode.dataset.prefAlign = loc.align || 'r';
           pNode.dataset.tier = 'pass';
 
           this._svgNode(
@@ -4419,7 +4530,7 @@
             },
             pNode
           );
-          const align = p.align || 'r';
+          const align = loc.align || 'r';
           const anchor = align === 'l' ? 'end' : align === 'b' ? 'middle' : 'start';
           const dx = align === 'l' ? -5.6 : align === 'b' ? 0 : 5.6;
           const dy1 = align === 'b' ? 9.8 : align === 't' ? -4.5 : 2.8;
@@ -5390,10 +5501,15 @@
         this._highlightCurrentMilestone(dynasty);
         this._updateMilestoneStates(dynasty);
       }
-      if (!anchorCoord || (opts && opts.fromStep && this.grpMilestones && this.grpMilestones.classList.contains('is-hidden'))) {
+      if (
+        !anchorCoord ||
+        (opts && (opts.fromStep || opts.fromChronicle) && this._isMilestonesHidden())
+      ) {
         this.milestoneBalloon.classList.add('is-hidden');
+        this.milestoneBalloon.classList.remove('is-offscreen');
         const vf = this._id('viewport-frame');
         if (vf) vf.classList.remove('has-open-milestone-balloon');
+        this._syncMobileChroniclePeek(null, null);
         return;
       }
       const yrText = this.formatYear(m.year);
@@ -5404,9 +5520,13 @@
       const pillsData = this._buildMilestonePillsData(dynasty, m, anchors);
       const { placeHtml, relicStopIdx, relicHtml, storyHit, storyHtml, placeEstText, relicLabel, storyLabel } =
         pillsData;
-      const closeTitle = this.locale === 'en' ? 'Dismiss event callout' : '关闭此事件浮签';
+      const closeLabel = this.locale === 'en' ? 'Dismiss event callout' : this._zh('关闭此事件浮签');
+      const closeTitle =
+        this.locale === 'en'
+          ? 'Dismiss event callout (Esc) · Hide all in Layers → Events'
+          : this._zh('关闭此事件浮签（Esc）· 可在「图层 → 重大事件」关闭图上浮签');
       this.milestoneBalloon.innerHTML =
-        `<div class="ep-head"><span class="ep-year">${yrText} · ${eraLabel}</span>${placeHtml}${relicHtml}${storyHtml}<button type="button" class="ep-close" title="${closeTitle}" aria-label="${closeTitle}">×</button></div>` +
+        `<div class="ep-head"><span class="ep-year">${yrText} · ${eraLabel}</span>${placeHtml}${relicHtml}${storyHtml}<button type="button" class="ep-close" title="${closeTitle}" aria-label="${closeLabel}">×</button></div>` +
         `<div class="ep-text">${headlineHtml}</div>`;
       const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
       const isMultiAnchor = anchors.length >= 2;
@@ -5977,230 +6097,11 @@
       return year >= mf && year <= mt;
     }
 
-    _polityPhaseRuns() {
-      if (this._polityRunsCache) return this._polityRunsCache;
-      const runs = [];
-      for (const d of this.dynasties || []) {
-        const phases =
-          Array.isArray(d.phases) && d.phases.length
-            ? d.phases
-            : [{ snap: `s_${d.key}`, until: d.toYear + 1 }];
-        let start = d.fromYear;
-        for (let pi = 0; pi < phases.length; pi++) {
-          const ph = phases[pi];
-          const endY =
-            pi === phases.length - 1
-              ? Math.max(ph.until - 1, this._clampYearToDynasty(d, d.toYear))
-              : ph.until - 1;
-          runs.push({ dynasty: d, from: start, to: endY, snapKey: ph.snap });
-          start = ph.until;
-        }
-      }
-      this._polityRunsCache = runs;
-      return runs;
-    }
-
-    _polityProfileFor(title, year) {
-      if (!title) return null;
-      for (const p of HistoricalAtlasController.POLITY_PROFILES) {
-        if ((p.titles || []).includes(title) && this._polityInRange(p, year)) return p;
-      }
-      return null;
-    }
-
     _polityPolsInSnap(desc, snap) {
       if (!desc || !snap) return [];
       return (snap.polities || []).filter(
         (p) => p.role !== 'neighbor' && desc.titles.includes(p.title)
       );
-    }
-
-    _resolvePolity(title, year) {
-      const prof = this._polityProfileFor(title, year);
-      if (prof) return { ...prof, curated: true };
-      // Uncurated regimes (warlords, short-lived rivals) get the contiguous span in which the
-      // title is drawn on the map around `year`.
-      const runs = this._polityPhaseRuns().filter((r) => {
-        const snap = this.snapshots && this.snapshots[r.snapKey];
-        return snap && (snap.polities || []).some((p) => p.role !== 'neighbor' && p.title === title);
-      });
-      let from = year;
-      let to = year;
-      const hit = runs.find((r) => year >= r.from && year <= r.to);
-      if (hit) {
-        from = hit.from;
-        to = hit.to;
-        let grew = true;
-        while (grew) {
-          grew = false;
-          for (const r of runs) {
-            if (r.from < from && r.to >= from - 1) {
-              from = r.from;
-              grew = true;
-            }
-            if (r.to > to && r.from <= to + 1) {
-              to = r.to;
-              grew = true;
-            }
-          }
-        }
-      }
-      const bare = title.replace(/[（(][^）)]*[）)]/g, '').trim();
-      const inner = (title.match(/[（(]([^）)]*)[）)]/) || [])[1] || '';
-      const stopKws = new Set([
-        '北方', '河北', '江东', '荆州', '益州', '荆益', '荆扬', '交州', '兖豫', '幽州', '冀州', '凉州',
-        '关陇', '汉中', '辽东', '西州', '湖南', '云南', '关中', '浙江', '河东', '内附', '日占', '荷占',
-        '德租', '英租', '俄租', '日军侵占', '沙俄侵占', '孤悬坚守', '总制院辖', '驻藏大臣', '两广统一',
-        '自治', '苏控', '北洋政府', '西南各系', '甘宁青',
-      ]);
-      const oneCharKws = {
-        周: ['周威烈王', '周安王', '周室', '东周', '洛邑'],
-        宋: ['宋国', '灭宋', '商丘'],
-        鲁: ['鲁国', '曲阜', '邹邑'],
-        越: ['越王', '越国', '灭越'],
-        蜀: ['灭蜀', '蜀郡', '巴、蜀'],
-        巴: ['灭巴', '巴、蜀', '巴郡'],
-        代: ['代王', '奔代'],
-        赵: ['赵王', '灭赵', '井陉'],
-        齐: ['齐王', '田横', '韩信'],
-        燕: ['燕王', '臧荼', '灭赵'],
-        晋: ['司马炎', '代魏建晋', '三国归晋', '王濬'],
-        元: ['大元', '元大都', '元军', '伯颜', '崖山'],
-        清: ['大清', '皇太极', '松锦', '入关'],
-      };
-      const uncuratedExtraKws = {
-        绿林军: ['绿林', '舂陵', '昆阳', '更始'],
-        赤眉军: ['赤眉', '刘盆子', '成昌', '崤底'],
-        隗嚣: ['隗嚣', '高平', '陇右', '窦融', '刘秀'],
-        窦融: ['窦融', '河西', '高平', '隗嚣', '刘秀'],
-        马腾: ['董卓', '长安', '凉州'],
-        刘表: ['荆州', '隆中对', '赤壁', '三顾茅庐'],
-        '刘繇 · 孙氏': ['孙策', '江东'],
-        '唐 · 岐': ['李茂贞', '关中', '藩镇'],
-        清源军: ['留从效', '陈洪进', '南唐', '纳土归宋'],
-        方国珍: ['方国珍', '张士诚', '集庆'],
-        陈友定: ['陈友定', '北伐', '统一江南'],
-        '威海卫（英租）': ['强租', '胶州湾'],
-        '九龙新界（英租）': ['新界', '强租'],
-        '晋系（阎锡山）': ['南北军阀'],
-        西北诸马: ['南北军阀', '直皖战争'],
-        '新疆（杨增新）': ['南北军阀'],
-        西南川滇黔桂各系: ['护法', '直皖战争', '广州', '孙中山'],
-        '川滇黔军阀（刘湘 · 唐继尧）': ['南北军阀'],
-      };
-      const bareTokens = bare.split(/[·/、\s]+/);
-      const parts = [
-        bare,
-        ...bareTokens,
-        ...(!inner ? bareTokens.flatMap((t) => oneCharKws[t] || []) : []),
-        ...inner.split(/[·/、\s]+/),
-        ...(!inner ? oneCharKws[bare] || [] : []),
-        ...(uncuratedExtraKws[title] || []),
-      ];
-      const keywords = [
-        ...new Set(
-          [title, ...parts]
-            .map((s) => s.trim())
-            .filter((s) => s.length >= 2 && !stopKws.has(s) && !/^\d/.test(s))
-        ),
-      ];
-      return { key: `t:${title}@${from}`, zh: title, en: '', titles: [title], from, to, keywords, curated: false };
-    }
-
-    _polityStages(desc) {
-      const [mf, mt] = this._polityWindow(desc);
-      const stages = [];
-      let lastPols = null;
-      let lastSig = null;
-      const sigOf = (list) =>
-        list
-          .map((p) => {
-            const sh = p && p.shape;
-            if (!sh || typeof sh !== 'object') return String(sh);
-            let s = SHAPE_SIG_WEAK.get(sh);
-            if (s === undefined) {
-              s = JSON.stringify(sh);
-              SHAPE_SIG_WEAK.set(sh, s);
-            }
-            return s;
-          })
-          .join('\x1f');
-      for (const r of this._polityPhaseRuns()) {
-        if (r.to < mf || r.from > mt) continue;
-        const snap = this.snapshots && this.snapshots[r.snapKey];
-        const pols = this._polityPolsInSnap(desc, snap);
-        if (!pols.length) {
-          lastPols = null;
-          lastSig = null;
-          continue;
-        }
-        const from = Math.max(r.from, mf);
-        const to = Math.min(r.to, mt);
-        if (lastPols && stages.length) {
-          const sameShapeRef =
-            pols.length === lastPols.length &&
-            pols.every((p, i) => p && lastPols[i] && p.shape === lastPols[i].shape);
-          if (sameShapeRef) {
-            stages[stages.length - 1].to = to;
-            continue;
-          }
-          const prevSig = lastSig !== null ? lastSig : (lastSig = sigOf(lastPols));
-          const curSig = sigOf(pols);
-          if (curSig === prevSig) {
-            stages[stages.length - 1].to = to;
-            lastPols = pols;
-            continue;
-          }
-          lastPols = pols;
-          lastSig = curSig;
-        } else {
-          lastPols = pols;
-          lastSig = null;
-        }
-        stages.push({ from, to, snapKey: r.snapKey, title: pols[0].title, caption: snap.caption || '' });
-      }
-      return stages;
-    }
-
-    _polityEvents(desc) {
-      const [rawMf, rawMt] = this._polityWindow(desc);
-      const mf = desc.curated ? rawMf : rawMf - 1;
-      const mt = desc.curated ? rawMt : rawMt + 1;
-      const kws = (desc.keywords || []).filter(Boolean);
-      if (!kws.length) return [];
-      const matches = (text) => kws.some((k) => String(text || '').includes(k));
-      const out = [];
-      const seen = new Set();
-      for (const d of this.dynasties || []) {
-        for (const m of d.milestones || []) {
-          if (m.year < mf || m.year > mt || !matches(m.headline)) continue;
-          const sig = `${m.year}:${m.headline.slice(0, 12)}`;
-          if (seen.has(sig)) continue;
-          seen.add(sig);
-          out.push({ year: m.year, dynasty: d, milestone: m, coord: m.coord || null });
-        }
-      }
-      for (const e of HistoricalAtlasController.PLACE_LANDMARK_EVENTS) {
-        if (e.year < mf || e.year > mt || !matches(e.zh)) continue;
-        const sig = `${e.year}:${e.site || ''}`;
-        if (seen.has(sig)) continue;
-        if (
-          out.some(
-            (x) =>
-              x.year === e.year &&
-              x.coord &&
-              e.coord &&
-              Math.hypot(x.coord[0] - e.coord[0], x.coord[1] - e.coord[1]) < 0.6
-          )
-        ) {
-          continue;
-        }
-        seen.add(sig);
-        const d = (this.dynasties || []).find((x) => x.key === e.dynastyKey) || null;
-        out.push({ year: e.year, dynasty: d, landmark: e, coord: e.coord || null });
-      }
-      out.sort((a, b) => a.year - b.year);
-      return out;
     }
 
     _polityRulers(desc) {
@@ -6260,89 +6161,6 @@
       );
     }
 
-    openPolity(title, opts = {}) {
-      this._clearCorridor({ renderLegend: false });
-      if (this.activePerson && typeof this.closeGenealogyCard === 'function') {
-        this.closeGenealogyCard({ skipMilestoneRestore: true });
-      }
-      this._scheduleUrlSync();
-      const desc = this._resolvePolity(title, this.year);
-      const cur = this.dynasties[this.dynastyIdx];
-      const snap = this.snapshots[this._resolveSnapKey(cur, this.year)] || this.lastRenderedSnap;
-      if (this.paneCollapsed) this.toggleChroniclePane(false);
-      // The open event balloon would sit on top of the realm being focused.
-      if (this.activeMilestone && this.milestoneBalloon) this.closeMilestoneBalloon();
-      if (!desc.curated && this._isEraMainPolity(title, cur)) {
-        // The era's own regime: its "profile" is the era overview, so focus the map instead.
-        if (this.activePolity) this.closePolity();
-        // On phones the bottom sheet would hide the very realm being focused.
-        if (this._isMobileViewport() && this.mobileChronicleOpen) this.toggleMobileChronicle(false);
-        this.eraFocus = { dynastyKey: cur.key };
-        if (opts.zoom !== false) this._zoomToPolity(title, snap);
-        this._pinChroniclePaneTop(() => !this.activePolity);
-        this._setPolityFocus(null);
-        this._lastLegendKey = null;
-        if (this.lastRenderedSnap) this._renderLegendBox(this.lastRenderedSnap);
-        if (!this._isLoreDetailLoaded()) {
-          this._ensureLoreDetail().then(() => {
-            if (
-              this._isLoreDetailLoaded() &&
-              this.eraFocus &&
-              cur &&
-              this.eraFocus.dynastyKey === cur.key &&
-              !this.activePolity
-            ) {
-              this.openPolity(title, { ...opts, zoom: false });
-            }
-          });
-        }
-        return null;
-      }
-      this.eraFocus = null;
-      // An embed has no chronicle pane, so never open the mobile bottom sheet over the map.
-      if (!this.embed && this._isMobileViewport() && !this.mobileChronicleOpen) this.toggleMobileChronicle(true);
-      const pol = this._polityPolsInSnap(desc, snap)[0];
-      desc.tint = (pol && pol.tint) || '';
-      desc.role = (pol && pol.role) || '';
-      this.activePolity = desc;
-      if (this.embed) this._syncEmbedBadge();
-      if (pol && opts.zoom !== false) this._zoomToPolity(pol.title, snap);
-      if (cur) this._renderChroniclePane(cur);
-      this._pinChroniclePaneTop(() => this.activePolity === desc);
-      this._setPolityFocus(null);
-      this._lastLegendKey = null;
-      if (this.lastRenderedSnap) this._renderLegendBox(this.lastRenderedSnap);
-      if (!this._fullSnapshotsLoaded) {
-        this._ensureFullSnapshots().then(() => {
-          const c = this.dynasties[this.dynastyIdx];
-          if (this.activePolity === desc && c && this._fullSnapshotsLoaded) {
-            const freshSnap = this.snapshots[this._resolveSnapKey(c, this.year)] || this.lastRenderedSnap;
-            const freshPol = this._polityPolsInSnap(desc, freshSnap)[0];
-            if (freshPol) {
-              desc.tint = freshPol.tint || desc.tint;
-              desc.role = freshPol.role || desc.role;
-            }
-            if (!desc.curated) {
-              const refreshed = this._resolvePolity(title, this.year);
-              if (refreshed) {
-                desc.from = refreshed.from;
-                desc.to = refreshed.to;
-              }
-            }
-            this._renderChroniclePane(c);
-          }
-        });
-      }
-      if (!this._isLoreDetailLoaded()) {
-        this._ensureLoreDetail().then(() => {
-          if (this._isLoreDetailLoaded() && this.activePolity === desc) {
-            this.openPolity(title, { ...opts, zoom: false });
-          }
-        });
-      }
-      return desc;
-    }
-
     _pinChroniclePaneTop(stillValid) {
       const paneEl = this._id('chronicle-pane');
       if (this._chronicleScrollRaf && typeof cancelAnimationFrame === 'function') {
@@ -6386,38 +6204,8 @@
       if (this.lastRenderedSnap) this._renderLegendBox(this.lastRenderedSnap);
     }
 
-    openPolityByKey(key) {
-      const k = String(key || '').trim().toLowerCase();
-      const prof = HistoricalAtlasController.POLITY_PROFILES.find(
-        (p) => p.key === k || p.zh === key || String(p.en).toLowerCase() === k
-      );
-      if (!prof) {
-        if (!this._isLoreDetailLoaded()) {
-          return this._ensureLoreDetail().then(() =>
-            this._isLoreDetailLoaded() ? this.openPolityByKey(key) : null
-          );
-        }
-        return null;
-      }
-      const go = () => {
-        const desc = { ...prof, curated: true };
-        let y = this.year;
-        const curSnap = this.snapshots[this._resolveSnapKey(this.dynasties[this.dynastyIdx], y)];
-        if (!this._polityInRange(desc, y) || !this._polityPolsInSnap(desc, curSnap).length) {
-          const stages = this._polityStages(desc);
-          const st = stages.find((s) => s.to >= desc.from) || stages[0];
-          y = st ? Math.max(st.from, Math.min(desc.from, st.to)) : desc.from;
-          this.jumpToYear(y);
-        }
-        const snap = this.snapshots[this._resolveSnapKey(this.dynasties[this.dynastyIdx], this.year)];
-        const pol = this._polityPolsInSnap(desc, snap)[0];
-        return this.openPolity(pol ? pol.title : prof.titles[0]);
-      };
-      if (this._fullSnapshotsLoaded) return go();
-      return this._ensureFullSnapshots().then(go);
-    }
-
     closePolity() {
+      this._polityOpenSeq = (this._polityOpenSeq || 0) + 1;
       if (!this.activePolity) return;
       this.activePolity = null;
       this._scheduleUrlSync();
@@ -6448,260 +6236,10 @@
       if (heading) heading.textContent = this.uiStr('events_h', '重大事件');
       const seatLabel = this._id('txt-seat-label');
       if (seatLabel) seatLabel.textContent = this.uiStr('capital_k', '都城');
+      const seatRow = this._id('dynasty-seat-row');
+      if (seatRow && seatRow.classList) seatRow.classList.remove('is-hidden');
       const titleEl = this._id('dynasty-title');
       if (titleEl && titleEl.classList) titleEl.classList.remove('is-long');
-    }
-
-    _uncuratedPolityMeta(desc, eraName, name, span) {
-      const zh = desc.zh || '';
-      if (/[（(](?:德租|英租|俄租|法租|租借)[）)]/.test(zh)) {
-        return {
-          seatZh: `${eraName} · 近代租借地`,
-          seatEn: `Leased territory (${eraName})`,
-          summaryZh: `「${zh}」为${eraName}时期列强强租之地，地图上可见于 ${span}。下方列出其辖境变迁与相关史事。`,
-          summaryEn: `${name} was a foreign-leased territory drawn on the map during ${eraName} (${span}). Its mapped stages and related events are listed below.`,
-        };
-      }
-      if (/[（(](?:日占|荷占|日军侵占|沙俄侵占)[）)]/.test(zh)) {
-        return {
-          seatZh: `${eraName} · 被占地区`,
-          seatEn: `Occupied territory (${eraName})`,
-          summaryZh: `「${zh}」为${eraName}时期被外力侵占或割占的地区，地图上可见于 ${span}。下方列出其范围变化与相关史事。`,
-          summaryEn: `${name} represents territory under foreign occupation on the map during ${eraName} (${span}). Its mapped stages and related events are listed below.`,
-        };
-      }
-      if (desc.role === 'protectorate' && /自治/.test(zh)) {
-        return {
-          seatZh: `${eraName} · 边疆自治地区`,
-          seatEn: `Autonomous frontier (${eraName})`,
-          summaryZh: `「${zh}」为${eraName}时期的边疆自治地区，地图上可见于 ${span}。下方列出其范围变迁与相关史事。`,
-          summaryEn: `${name} appears as an autonomous frontier region on the map during ${eraName} (${span}). Its mapped stages and related events are listed below.`,
-        };
-      }
-      if (desc.role === 'protectorate' && /破敌/.test(zh)) {
-        return {
-          seatZh: `${eraName} · 域外战事标注`,
-          seatEn: `External campaign (${eraName})`,
-          summaryZh: `「${zh}」为${eraName}时期的域外战事标注，地图上可见于 ${span}。下方列出相关史事。`,
-          summaryEn: `${name} marks an external military campaign on the map during ${eraName} (${span}). Related events are listed below.`,
-        };
-      }
-      if (desc.role === 'protectorate') {
-        return {
-          seatZh: `${eraName} · 边疆辖区`,
-          seatEn: `Frontier jurisdiction (${eraName})`,
-          summaryZh: `「${zh}」为${eraName}时期设置的边疆辖区或都护机构，地图上可见于 ${span}。下方列出其辖境变迁与相关史事。`,
-          summaryEn: `${name} was a frontier jurisdiction or protectorate drawn on the map during ${eraName} (${span}). Its territorial stages and related events are listed below.`,
-        };
-      }
-      return {
-        seatZh: `${eraName} · 并立政权`,
-        seatEn: `Regime within ${eraName}`,
-        summaryZh: `「${zh}」为${eraName}时期并立的政权之一，地图上可见于 ${span}。下方列出其疆域变迁与相关史事。`,
-        summaryEn: `${name} is one of the regimes drawn on the map during ${eraName} (${span}). Its territorial stages and related events are listed below.`,
-      };
-    }
-
-    _polityRulerLabel(desc, en) {
-      const k = desc && desc.key;
-      if (k === 'taiwan_dutch' || k === 'manchukuo' || k === 'jp_occupied_china') {
-        return en ? 'Authority' : this._zh('统治');
-      }
-      if (
-        k === 'xiyu_duhufu' ||
-        k === 'anxi_duhufu' ||
-        k === 'anbei_duhufu' ||
-        k === 'andong_duhufu' ||
-        k === 'beiting_duhufu'
-      ) {
-        return en ? 'Governors' : this._zh('历任');
-      }
-      if (
-        k === 'beiyang_wanxi' ||
-        k === 'beiyang_zhixi' ||
-        k === 'beiyang_fengxi' ||
-        k === 'guangzhou_gov' ||
-        k === 'shanganning' ||
-        k === 'guiyijun' ||
-        k === 'qingyuanjun' ||
-        k === 'wupingjun' ||
-        k === 'jinghai_jiaozhou' ||
-        k === 'liangzhou_liugu' ||
-        k === 'shixie' ||
-        k === 'liuzhang' ||
-        k === 'liubiao' ||
-        k === 'yuanshao' ||
-        k === 'zhanglu' ||
-        k === 'gongsun_liaodong'
-      ) {
-        return en ? 'Leaders' : this._zh('主政');
-      }
-      return en ? 'Rulers' : this._zh('帝系');
-    }
-
-    _renderPolityPane(dynasty) {
-      const desc = this.activePolity;
-      const en = this.locale === 'en';
-      const setText = (id, text) => {
-        const el = this._id(id);
-        if (el) el.textContent = text;
-      };
-      const pane = this._id('chronicle-pane');
-      if (pane) {
-        if (pane.classList) pane.classList.add('is-polity-mode');
-        if (pane.style && pane.style.setProperty && desc.tint) {
-          pane.style.setProperty('--dynasty-accent', desc.tint);
-        }
-      }
-      const name = en ? desc.en || this.trTerm(desc.zh) : this._zh(desc.zh);
-      const eraName = this.dynastyName(dynasty);
-      const span = `${this.formatYear(desc.from, true)} — ${this.formatYear(desc.to, true)}`;
-      const fallbackMeta = desc.curated ? null : this._uncuratedPolityMeta(desc, eraName, name, span);
-      setText('dynasty-title', name);
-      const titleEl = this._id('dynasty-title');
-      if (titleEl && titleEl.classList) titleEl.classList.toggle('is-long', name.length > (en ? 18 : 4));
-      setText('dynasty-span', desc.curated ? span : `${span}${en ? ' (on map)' : '（图中所见）'}`);
-      // Uncurated regimes have no verified capital; label the row as the era instead.
-      setText('txt-seat-label', desc.curated ? this.uiStr('capital_k', '都城') : en ? 'Era' : this._zh('时代'));
-      setText(
-        'dynasty-seat',
-        desc.curated
-          ? en
-            ? desc.seatEn || desc.seatZh
-            : this._zh(desc.seatZh)
-          : en
-            ? fallbackMeta.seatEn
-            : this._zh(fallbackMeta.seatZh)
-      );
-      setText(
-        'dynasty-summary',
-        desc.curated
-          ? en
-            ? desc.summaryEn
-            : this._zh(desc.summaryZh)
-          : en
-            ? fallbackMeta.summaryEn
-            : this._zh(fallbackMeta.summaryZh)
-      );
-      setText(
-        'txt-milestones-heading',
-        en ? 'Related Events' : this._zh('相关大事')
-      );
-
-      const back = this._id('polity-backbar');
-      if (back) {
-        back.textContent = en ? `← ${eraName} overview` : this._zh(`← 返回${eraName}全景`);
-        if (back.classList) back.classList.remove('is-hidden');
-        if (!back._polityBound && back.addEventListener) {
-          back._polityBound = true;
-          back.addEventListener('click', () => this.closePolity());
-        }
-      }
-
-      const stages = this._polityStages(desc);
-      const polityMonarchs = this._getPolityMonarchs(desc);
-      const rulers = polityMonarchs.length ? '' : this._polityRulers(desc);
-      const extra = this._id('polity-extra');
-      if (extra) {
-        let html = '';
-        if (rulers) {
-          html += `<div class="polity-row"><span class="seat-tag">${escHtml(this._polityRulerLabel(desc, en))}</span><span class="polity-rulers">${escHtml(rulers)}</span></div>`;
-        }
-        if (stages.length) {
-          const chips = stages
-            .map(
-              (s, i) =>
-                `<button type="button" class="polity-stage-chip" data-idx="${i}" title="${escHtml(this.trTerm(s.caption))}">${escHtml(this.formatYear(s.from, true))}${s.to > s.from ? `–${escHtml(this.formatYear(s.to, true))}` : ''}</button>`
-            )
-            .join('');
-          html += `<div class="polity-row polity-stages-row"><span class="seat-tag">${en ? 'Territory' : this._zh('疆域')}</span><span class="polity-stages">${chips}</span></div>`;
-        }
-        extra.innerHTML = html;
-        if (extra.classList) extra.classList.toggle('is-hidden', !html);
-        if (extra.querySelectorAll) {
-          extra.querySelectorAll('.polity-stage-chip').forEach((btn) => {
-            const st = stages[Number(btn.dataset.idx)];
-            if (!st) return;
-            btn.addEventListener('pointerenter', (e) => {
-              if (e.pointerType !== 'touch') this._previewStageGhost(st.snapKey);
-            });
-            btn.addEventListener('pointerleave', (e) => {
-              if (e.pointerType !== 'touch') this._clearPreviewGhost();
-            });
-            btn.addEventListener('click', () => {
-              this.stopAutoplay();
-              // Stages may begin before the formal founding (matchFrom); land on the founding year when possible.
-              this.jumpToYear(desc.from <= st.to ? Math.max(st.from, desc.from) : st.from);
-              const s = this.snapshots[st.snapKey];
-              if (s) this._zoomToPolity(st.title, s);
-            });
-          });
-        }
-      }
-      this._polityStagesCache = stages;
-      this._renderMonarchSection(polityMonarchs, {
-        scopeKey: `polity:${desc.key || desc.zh}`,
-        toYear: desc.to,
-        clampFn: (y) => Math.max(desc.from, Math.min(desc.to, y)),
-      });
-
-      const ul = this._id('milestone-list');
-      if (ul) {
-        ul.innerHTML = '';
-        this._lastHighlightedMilestoneKey = null;
-        const events = this._polityEvents(desc);
-        this._polityEventsCache = events;
-        for (const ev of events) {
-          const li = document.createElement('li');
-          const yrLabel = en ? this.formatYear(ev.year) : `${ev.year <= 0 ? '前' + -ev.year : ev.year} 年`;
-          const text = ev.milestone
-            ? this.milestoneHeadline(ev.dynasty, ev.milestone)
-            : en
-              ? ev.landmark.en || ev.landmark.zh
-              : this._zh(ev.landmark.zh);
-          li.innerHTML = `<span class="ev-yr">${yrLabel}</span><span>${text}</span>`;
-          li.addEventListener('click', () => {
-            this.stopAutoplay();
-            if (window.innerWidth <= 900 && this.mobileChronicleOpen) this.toggleMobileChronicle(false);
-            this.jumpToYear(ev.year);
-            if (ev.milestone && ev.dynasty) this.openMilestoneBalloon(ev.dynasty, ev.milestone);
-            if (ev.coord) this._panToward(ev.coord[0], ev.coord[1]);
-          });
-          ul.appendChild(li);
-        }
-        if (!events.length) {
-          const li = document.createElement('li');
-          li.className = 'polity-empty';
-          li.innerHTML = `<span class="ev-yr">—</span><span>${
-            en
-              ? 'No dedicated chronicle entries yet; drag the timeline to watch its territory change.'
-              : this._zh('暂无专属编年条目，可拖动时间轴查看其疆域演变。')
-          }</span>`;
-          ul.appendChild(li);
-        }
-      }
-      this._highlightPolityEvent();
-      if (this.locale === 'zh-tw' && pane) this._applyZhHantDom(pane);
-    }
-
-    _highlightPolityEvent() {
-      const ul = this._id('milestone-list');
-      const events = this._polityEventsCache || [];
-      if (ul && ul.children) {
-        let idx = -1;
-        events.forEach((ev, i) => {
-          if (ev.year <= this.year) idx = i;
-        });
-        Array.from(ul.children).forEach((el, i) => el.classList && el.classList.toggle('is-current', i === idx));
-      }
-      const extra = this._id('polity-extra');
-      if (extra && extra.querySelectorAll) {
-        const stages = this._polityStagesCache || [];
-        extra.querySelectorAll('.polity-stage-chip').forEach((btn) => {
-          const st = stages[Number(btn.dataset.idx)];
-          btn.classList.toggle('is-current', Boolean(st && this.year >= st.from && this.year <= st.to));
-        });
-      }
     }
 
     _renderGhostDiff(refSnap, mode = 'fade') {
@@ -6976,7 +6514,7 @@
         entry.addEventListener('click', () => {
           if (isEraFocused) this.clearEraFocus();
           else if (isActive) this.closePolity();
-          else this.openPolity(p.title);
+          else this._openPolity(p.title);
         });
         entry.setAttribute('role', 'button');
         entry.setAttribute('tabindex', '0');
@@ -7243,7 +6781,7 @@
       if (this.eraFocus && (!dynasty || this.eraFocus.dynastyKey !== dynasty.key)) this.eraFocus = null;
       if (this.activePolity) {
         if (this._polityInRange(this.activePolity, this.year)) {
-          this._renderPolityPane(dynasty);
+          if (typeof this._renderPolityPane === 'function') this._renderPolityPane(dynasty);
           return;
         }
         this.activePolity = null;
@@ -7339,16 +6877,19 @@
           if (window.innerWidth <= 900 && this.mobileChronicleOpen) {
             this.toggleMobileChronicle(false);
           }
+          const milestonesHidden = this._isMilestonesHidden();
           this._suppressChronicleAutoScroll = true;
           try {
             this.jumpToYear(targetY);
-            this.openMilestoneBalloon(dynasty, m);
+            this.openMilestoneBalloon(dynasty, m, { fromChronicle: true });
           } finally {
             this._suppressChronicleAutoScroll = false;
           }
-          this._frameMilestoneAnchors(dynasty, m, {
-            isMapChange: Boolean(snapShift || m.year === dynasty.toYear),
-          });
+          if (!milestonesHidden) {
+            this._frameMilestoneAnchors(dynasty, m, {
+              isMapChange: Boolean(snapShift || m.year === dynasty.toYear),
+            });
+          }
         });
         ul.appendChild(li);
       }
@@ -7463,59 +7004,6 @@
       });
     }
 
-    _getPolityMonarchs(desc) {
-      if (!desc || desc.from >= 1912) return [];
-      const titles = Array.isArray(desc.titles) ? desc.titles : [];
-      const track = (HistoricalAtlasController.REGIONAL_ERA_TRACKS || []).find(
-        (t) =>
-          (t.polities || []).some((p) => titles.includes(p)) &&
-          t.spans.length &&
-          t.spans[0][0] <= desc.to &&
-          t.until >= desc.from
-      );
-      let spans = null;
-      let matchFn = null;
-      if (track) {
-        spans = track.spans;
-        matchFn = ([y]) => y <= desc.to;
-      } else if (Array.isArray(desc.monarchPrefix) && desc.monarchPrefix.length) {
-        spans = HistoricalAtlasController.CHINESE_ERA_SPANS || [];
-        matchFn = ([y, , , mzh]) =>
-          y <= desc.to && desc.monarchPrefix.some((px) => String(mzh || '').startsWith(px));
-      }
-      if (!spans) return [];
-      const prefixes = [
-        track && track.regime,
-        desc.zh,
-        ...titles,
-        ...(desc.monarchPrefix || []),
-        '南朝宋', '南朝齐', '南朝梁', '南朝陈',
-        '后梁', '后唐', '后晋', '后汉', '后周',
-        '武周', '清', '元', '吴',
-      ]
-        .filter(Boolean)
-        .sort((a, b) => b.length - a.length);
-      const endBoundYear = track ? Math.min(track.until || desc.to, desc.to) : desc.to;
-      const list = this._collectMonarchsFromSpans(spans, {
-        matchFn,
-        endBoundYear,
-        minYear: desc.from,
-        maxYear: desc.to,
-        stripFn: (raw) => {
-          const px = prefixes.find((p) => raw.startsWith(p) && raw.length > p.length);
-          return px ? raw.slice(px.length) : raw;
-        },
-        eraPrefixRe: null,
-      });
-      if (list.length > 1) {
-        const suffix = (list[0].en.match(/ of [^→]+$/) || [])[0];
-        if (suffix && list.every((r) => r.en.endsWith(suffix))) {
-          for (const r of list) r.en = r.en.slice(0, -suffix.length);
-        }
-      }
-      return list;
-    }
-
     _formatMonarchSpan(from, to) {
       if (this.locale === 'en') {
         if (from === to) return from < 0 ? `${Math.abs(from)} BCE` : `${from}`;
@@ -7537,7 +7025,7 @@
       });
     }
 
-    _renderMonarchSection(list, { scopeKey = '', toYear = null, clampFn = (y) => y } = {}) {
+    _renderMonarchSection(list, { scopeKey = '', toYear = null, clampFn = (y) => y, labelZh = '历代帝王' } = {}) {
       const wrap = this._id('dynasty-monarchs');
       const toggle = this._id('btn-monarchs-toggle');
       const ul = this._id('dynasty-monarchs-list');
@@ -7557,7 +7045,7 @@
       this._monarchsScopeKey = scopeKey;
       wrap.classList.remove('is-hidden');
       const en = this.locale === 'en';
-      if (labelEl) labelEl.textContent = en ? 'Rulers & Reigns' : this._zh('历代帝王');
+      if (labelEl) labelEl.textContent = en ? 'Rulers & Reigns' : this._zh(labelZh);
       if (metaEl) metaEl.textContent = en ? `${list.length}` : `${list.length} ${this._zh('位')}`;
       ul.classList.toggle('is-hidden', !keepOpen);
       toggle.setAttribute('aria-expanded', keepOpen ? 'true' : 'false');
@@ -7605,10 +7093,26 @@
             nameGroup.appendChild(sp);
           }
         } else {
-          const tSpan = document.createElement('span');
-          tSpan.className = 'monarch-title';
-          tSpan.textContent = this._zh(m.titleZh);
-          nameGroup.appendChild(tSpan);
+          if (!m.personalName && m.personKey) {
+            const a = document.createElement('a');
+            a.className = 'monarch-person-link';
+            a.href = `?person=${encodeURIComponent(m.personKey)}`;
+            a.textContent = this._zh(m.titleZh);
+            a.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (window.innerWidth <= 900 && this.mobileChronicleOpen) {
+                this.toggleMobileChronicle(false);
+              }
+              this._openPerson(m.personKey);
+            });
+            nameGroup.appendChild(a);
+          } else {
+            const tSpan = document.createElement('span');
+            tSpan.className = 'monarch-title';
+            tSpan.textContent = this._zh(m.titleZh);
+            nameGroup.appendChild(tSpan);
+          }
           if (m.personalName) {
             if (m.personKey) {
               const a = document.createElement('a');
@@ -7685,8 +7189,8 @@
     _highlightCurrentMilestone(dynasty) {
       if (this.activePolity) {
         if (this._polityInRange(this.activePolity, this.year)) {
-          this._highlightPolityEvent();
-          this._syncDynastyMonarchHighlight(this.activePolity.to);
+          if (typeof this._highlightPolityEvent === 'function') this._highlightPolityEvent();
+          this._syncDynastyMonarchHighlight(this._polityWindow(this.activePolity)[1]);
         } else {
           this.closePolity();
         }
@@ -7865,14 +7369,17 @@
     }
 
     // Join chapters of one cited work cleanly, omitting repeated "卷" after the first.
-    _formatMilestoneChapters(chapters) {
+    _formatMilestoneChapters(chapters, maxChapters = 0) {
       const list = (chapters || []).filter(Boolean);
-      return list
+      const capped = maxChapters > 0 && list.length > maxChapters;
+      const shown = capped ? list.slice(0, maxChapters) : list;
+      const joined = shown
         .map((c, j) => (j > 0 && list[0].startsWith('卷') && c.startsWith('卷') ? c.slice(1) : c))
         .join('、');
+      return capped ? `${joined}等` : joined;
     }
 
-    // Plain-text full citation string used for hover tooltip when >2 works exist.
+    // Plain-text full citation string used for hover tooltip when >2 works or >maxChapters exist.
     _milestoneSourceText(groups) {
       if (!Array.isArray(groups) || !groups.length) return '';
       return groups
@@ -7880,15 +7387,23 @@
         .join(' ');
     }
 
+    _milestoneSourceNeedsTooltip(groups, maxChapters = 4) {
+      if (!Array.isArray(groups) || !groups.length) return false;
+      return (
+        groups.length > 2 ||
+        groups.some(([, chapters]) => (chapters || []).filter(Boolean).length > maxChapters)
+      );
+    }
+
     // "据《资治通鉴》卷81 《晋书》卷26、43" (at most 2 works, " 等" when more exist).
     // Each work is one unbreakable unit; the line wraps only between works (css/style.css).
-    _milestoneSourceHtml(groups) {
+    _milestoneSourceHtml(groups, maxChapters = 4) {
       if (!Array.isArray(groups) || !groups.length) return '';
       const shown = groups.slice(0, 2);
       const hasMore = groups.length > 2;
       const parts = shown.map(([title, chapters], i) => {
-        const ch = this._formatMilestoneChapters(chapters);
-        const tail = hasMore && i === shown.length - 1 ? ' 等' : '';
+        const ch = this._formatMilestoneChapters(chapters, maxChapters);
+        const tail = hasMore && i === shown.length - 1 && !ch.endsWith('等') ? ' 等' : '';
         return `<span class="ev-src-work">${i ? '' : '据'}《${escHtml(title)}》${escHtml(ch)}${tail}</span>`;
       });
       return parts.join(' ');
@@ -7917,7 +7432,7 @@
       const line = document.createElement('div');
       line.className = 'ev-src';
       line.innerHTML = html;
-      if (Array.isArray(groups) && groups.length > 2) {
+      if (this._milestoneSourceNeedsTooltip(groups)) {
         line.title = this._milestoneSourceText(groups);
       }
       li.appendChild(line);
@@ -8095,10 +7610,11 @@
     _bindScrubberNavigator() {
       if (this.embed) return;
       const railWrap = this._id('scrubber-rail-wrap'), viewport = this._id('scrubber-viewport'), content = this._id('scrubber-content');
-      const track = this._id('scrubber-track');
+      const track = this._id('scrubber-track'), ticks = this._id('scrubber-ticks');
       if (!railWrap || !viewport || !content || !track) return;
       this._scrubberView = { start: 0, end: 1 };
-      let hoverPoint = null, hintTarget = null;
+      this._scrubberPanning = false;
+      let hoverPoint = null, hintTarget = null, panState = null;
       const baseTitle = (target) => {
         const label = target === track ? '' : target.getAttribute('aria-label');
         return label ? `${label} · ${this._scrubberMouseHint()}` : this._scrubberMouseHint();
@@ -8120,7 +7636,7 @@
         }
       };
       const updateHover = (e) => {
-        if (e.pointerType !== 'mouse') return;
+        if (panState || e.pointerType !== 'mouse') return;
         hoverPoint = { clientX: e.clientX, clientY: e.clientY };
         syncEdgeHint(e.target);
       };
@@ -8130,8 +7646,63 @@
           : null;
         syncEdgeHint(target);
       };
+      const panId = (e) => (e && e.pointerId !== undefined ? e.pointerId : 'pan');
+      const endPan = (e) => {
+        if (!panState || panId(e) !== panState.id) return;
+        panState = null;
+        this._scrubberPanning = false;
+        viewport.classList.remove('is-panning');
+        refreshHover();
+      };
+      viewport.addEventListener('contextmenu', (e) => {
+        if (viewport.classList.contains('is-zoomed') || panState) e.preventDefault();
+      });
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.button === 1 && !this.challenge && viewport.classList.contains('is-zoomed')) e.preventDefault();
+      });
+      if (ticks) {
+        ticks.addEventListener('touchstart', (e) => {
+          if (viewport.classList.contains('is-zoomed') && e.cancelable !== false) e.preventDefault();
+        }, { passive: false });
+        ticks.addEventListener('selectstart', (e) => { e.preventDefault(); });
+      }
+      viewport.addEventListener('pointerdown', (e) => {
+        if (this.challenge || this._scrubberPointerDown || panState) return;
+        const v = this._scrubberView;
+        if (!v || v.end - v.start >= 1) return;
+        const isSecondaryMouse = e.pointerType === 'mouse' && (e.button === 1 || e.button === 2);
+        const onTicks = Boolean(ticks && (e.target === ticks || (typeof ticks.contains === 'function' && ticks.contains(e.target))));
+        const isTicksPrimary = onTicks && (e.pointerType !== 'mouse' || e.button === 0);
+        if (!isSecondaryMouse && !isTicksPrimary) return;
+        if (e.cancelable !== false) e.preventDefault();
+        if (this.playing || this.personTimer) this.stopAutoplay();
+        panState = {
+          id: panId(e),
+          startX: e.clientX,
+          startView: v.start,
+          span: v.end - v.start,
+          width: content.clientWidth || viewport.clientWidth || 1,
+        };
+        this._scrubberPanning = true;
+        viewport.classList.add('is-panning');
+        syncEdgeHint(null);
+        try { viewport.setPointerCapture && viewport.setPointerCapture(e.pointerId); } catch (_) {}
+      });
       viewport.addEventListener('pointerover', updateHover);
-      viewport.addEventListener('pointermove', updateHover);
+      viewport.addEventListener('pointermove', (e) => {
+        if (panState) {
+          if (panId(e) !== panState.id) return;
+          if (e.cancelable !== false) e.preventDefault();
+          const dx = e.clientX - panState.startX;
+          const nextStart = panState.startView - dx / panState.width;
+          this._setScrubberView(nextStart, nextStart + panState.span);
+          return;
+        }
+        updateHover(e);
+      });
+      viewport.addEventListener('pointerup', endPan);
+      viewport.addEventListener('pointercancel', endPan);
+      viewport.addEventListener('lostpointercapture', endPan);
       viewport.addEventListener('pointerleave', () => { hoverPoint = null; syncEdgeHint(null); });
       railWrap.addEventListener('dblclick', () => {
         if (this.challenge) return;
@@ -8147,7 +7718,7 @@
         refreshHover();
       });
       railWrap.addEventListener('wheel', (e) => {
-        if (this.challenge || this._scrubberPointerDown || e.ctrlKey || e.metaKey) return;
+        if (this.challenge || this._scrubberPointerDown || this._scrubberPanning || e.ctrlKey || e.metaKey) return;
         const dm = e.deltaMode;
         if (!Number.isFinite(e.deltaY) || !e.deltaY || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
         if (e.shiftKey) {
@@ -8214,6 +7785,7 @@
       content.style.width = span < 1 ? `${100 / span}%` : '';
       viewport.scrollLeft = start * content.clientWidth;
       if (Math.abs(span - oldSpan) > 0.000001) this._fitBandLabels();
+      this._syncScrubberTicksTitle();
       this._syncZoomTicks();
       this._positionScrubberBubble(this._yearToProgress(this.year));
     }
@@ -8326,6 +7898,19 @@
         : this._zh('滚轮缩放，双击复原');
     }
 
+    _scrubberTicksPanHint() {
+      return this.locale === 'en'
+        ? 'Drag ticks (or right/middle-drag rail) to pan · Double-click to reset'
+        : this._zh('拖动刻度（或右键/中键拖进度条）平移 · 双击复原');
+    }
+
+    _syncScrubberTicksTitle() {
+      const ticks = this._id('scrubber-ticks');
+      if (!ticks) return;
+      const v = this._scrubberView;
+      ticks.title = !this.embed && v && v.end - v.start < 1 ? this._scrubberTicksPanHint() : '';
+    }
+
     _refreshBandLabels() {
       const cells = this._id('dynasty-bands').children;
       const tickNodes = this._id('scrubber-ticks').children;
@@ -8362,6 +7947,7 @@
               : `${end}`;
       }
       this._fitBandLabels();
+      this._syncScrubberTicksTitle();
       this._syncZoomTicks();
     }
 
@@ -9109,7 +8695,7 @@
     }
 
     toggleMusic() {
-      if (this.musicPlaying) {
+      if (this.musicPlaying || (this.musicAudio && !this.musicAudio.paused)) {
         this._musicPlaySeq = (this._musicPlaySeq || 0) + 1;
         this.musicPlaying = false;
         if (this.musicAudio) this.musicAudio.pause();
@@ -9138,21 +8724,30 @@
       const tracks = HistoricalAtlasController.GUQIN_TRACKS;
       const cur = tracks.length ? tracks[this.musicTrackIdx % tracks.length] : null;
       if (!cur) return;
+      const isPlaying = Boolean(this.musicPlaying);
       const trackName = this.locale === 'en' ? cur.en : this._zh(cur.zh);
-      btn.classList.toggle('is-active', this.musicPlaying);
-      if (this.musicPlaying) {
+      btn.classList.toggle('is-active', isPlaying);
+      btn.setAttribute('aria-pressed', String(isPlaying));
+      if (isPlaying) {
         lbl.textContent = this.locale === 'en' ? `Guqin · ${trackName}` : this._zh(`雅乐 · ${cur.zh}`);
       } else {
         lbl.textContent = this.locale === 'en' ? 'Guqin' : this._zh('雅乐');
       }
-      btn.title =
-        this.locale === 'en'
-          ? `Classical Guqin Music (${cur.en})`
-          : this._zh(`古琴雅乐（当前曲目：《${cur.zh}》）`);
+      const tip = isPlaying
+        ? this.locale === 'en'
+          ? `Click to pause Guqin music (Now playing: ${cur.en})`
+          : this._zh(`点击暂停古琴雅乐（当前：《${cur.zh}》）`)
+        : this.locale === 'en'
+          ? `Play classical Guqin music (${cur.en})`
+          : this._zh(`播放古琴雅乐（《${cur.zh}》）`);
+      btn.title = tip;
+      btn.setAttribute('aria-label', tip);
       if (nextBtn) {
-        nextBtn.classList.toggle('is-hidden', !this.musicPlaying);
-        nextBtn.title =
-          this.locale === 'en' ? 'Switch Guqin Track' : this._zh('切换下一首古琴曲');
+        nextBtn.classList.toggle('is-hidden', !isPlaying);
+        const nextTip =
+          this.locale === 'en' ? 'Switch Guqin track' : this._zh('切换下一首古琴曲');
+        nextBtn.title = nextTip;
+        nextBtn.setAttribute('aria-label', nextTip);
       }
     }
 
@@ -9852,7 +9447,7 @@
               setSvgAttribute(node, 'font-size', fontSize);
             });
           }
-          if (this.activePerson && this.grpJourney) {
+          if (this.activePerson && this.grpJourney && typeof this._rescaleActivePersonPins === 'function') {
             this._rescaleActivePersonPins(vw, s, true);
           }
           if (this.challenge && this.grpChallenge) {
@@ -9888,7 +9483,7 @@
         });
 
       // Keep active person numbered pins crisp & non-overlapping in real screen pixels at every zoom level
-      if (this.activePerson && this.grpJourney) {
+      if (this.activePerson && this.grpJourney && typeof this._rescaleActivePersonPins === 'function') {
         this._rescaleActivePersonPins(vw, s, zoomOnly);
       }
       if (this.challenge && this.grpChallenge) {
@@ -10998,227 +10593,6 @@
       }
     }
 
-    _rescaleActivePersonPins(vw, s, zoomOnly = false) {
-      if (!this.activePerson || !this.grpJourney) return;
-      const svgRect =
-        (this.dragState && this.dragState.rect) ||
-        (this.pinchState && this.pinchState.rect) ||
-        this._cameraViewportRect ||
-        (typeof this.svg.getBoundingClientRect === 'function'
-          ? this.svg.getBoundingClientRect()
-          : null);
-      if (svgRect && svgRect.width) this._cameraViewportRect = svgRect;
-      const rw = (svgRect && svgRect.width) || vw || 1000;
-      const rh = (svgRect && svgRect.height) || rw * 0.7;
-      const screenScale = Math.min(rw / this.camera.w, rh / this.camera.h);
-      const pinScale = Math.max(s, 0.92 / Math.max(0.12, screenScale));
-      this._lastPersonPinScale = pinScale;
-      const pinScaleStr = pinScale.toFixed(3);
-      const pxPerLocal = pinScale * screenScale;
-      const nodes = Array.from(this.grpJourney.querySelectorAll('.journey-node')).sort(
-        (a, b) => Number(a.dataset.stopIdx) - Number(b.dataset.stopIdx)
-      );
-      const pts = nodes.map((n) => ({
-        n,
-        x: Number(n.getAttribute('data-x')),
-        y: Number(n.getAttribute('data-y')),
-        ox: Number(n.getAttribute('data-base-ox') || 0),
-        oy: Number(n.getAttribute('data-base-oy') || 0),
-        isPill: n.classList.contains('is-intersect'),
-        isPeerSync: n.classList.contains('is-peer-sync'),
-        isBead: n.classList.contains('is-multi-bead'),
-      }));
-      for (let iter = 0; iter < 12; iter++) {
-        for (let i = 0; i < pts.length; i++) {
-          if (pts[i].isBead) continue;
-          for (let j = i + 1; j < pts.length; j++) {
-            if (pts[j].isBead) continue;
-            const minSepPx = pts[i].isPill || pts[j].isPill ? 18.5 : 15.8;
-            const pxI = pts[i].x * screenScale + pts[i].ox * pxPerLocal;
-            const pyI = pts[i].y * screenScale + pts[i].oy * pxPerLocal;
-            const pxJ = pts[j].x * screenScale + pts[j].ox * pxPerLocal;
-            const pyJ = pts[j].y * screenScale + pts[j].oy * pxPerLocal;
-            const dx = pxJ - pxI;
-            const dy = pyJ - pyI;
-            const dist = Math.hypot(dx, dy);
-            if (dist < minSepPx) {
-              let ux;
-              let uy;
-              if (dist < 0.05) {
-                ux = 1;
-                uy = 0;
-              } else {
-                ux = dx / dist;
-                uy = dy / dist;
-              }
-              const push = ((minSepPx - dist) * 0.52) / Math.max(0.2, pxPerLocal);
-              pts[i].ox -= ux * push;
-              pts[i].oy -= uy * push;
-              pts[j].ox += ux * push;
-              pts[j].oy += uy * push;
-            }
-          }
-        }
-      }
-      for (const p of pts) {
-        setSvgAttribute(p.n, 'transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)}) scale(${pinScaleStr})`);
-        setSvgAttribute(p.n, 'data-ox', p.ox.toFixed(2));
-        setSvgAttribute(p.n, 'data-oy', p.oy.toFixed(2));
-        const shiftEl = p.n.querySelector('.jn-pin-shift');
-        if (shiftEl) {
-          setSvgAttribute(shiftEl, 'transform', `translate(${p.ox.toFixed(2)},${p.oy.toFixed(2)})`);
-        }
-      }
-      const placedRects = pts
-        .filter((p) => !p.n.classList.contains('is-other-era'))
-        .map((p) => {
-          const isCur = p.n.classList.contains('is-current');
-          const rPxY = p.isBead
-            ? 3.8 * pxPerLocal
-            : p.isPill
-              ? (isCur ? 6.5 : 5.6) * pxPerLocal
-              : (isCur ? 8.5 : 6.6) * pxPerLocal;
-          const rPxX = p.isBead
-            ? 3.8 * pxPerLocal
-            : p.isPill
-              ? (isCur ? 10.6 : 9.4) * pxPerLocal
-              : rPxY;
-          const cx = p.x * screenScale + p.ox * pxPerLocal;
-          const cy = p.y * screenScale + p.oy * pxPerLocal;
-          return {
-            left: cx - rPxX,
-            right: cx + rPxX,
-            top: cy - rPxY,
-            bottom: cy + rPxY,
-          };
-        });
-      const defaultSlots = [
-        { idx: 0, anchor: 'middle', lx: '0', ly: '-12.2', nx: 0, ny: -12.2 },
-        { idx: 1, anchor: 'middle', lx: '0', ly: '21.8', nx: 0, ny: 21.8 },
-        { idx: 2, anchor: 'start', lx: '11.2', ly: '3.8', nx: 11.2, ny: 3.8 },
-        { idx: 3, anchor: 'end', lx: '-11.2', ly: '3.8', nx: -11.2, ny: 3.8 },
-      ];
-      const pillSlots = [
-        { idx: 0, anchor: 'middle', lx: '0', ly: '-9.8', nx: 0, ny: -9.8 },
-        { idx: 1, anchor: 'middle', lx: '0', ly: '17.2', nx: 0, ny: 17.2 },
-        { idx: 2, anchor: 'start', lx: '11.8', ly: '3.5', nx: 11.8, ny: 3.5 },
-        { idx: 3, anchor: 'end', lx: '-11.8', ly: '3.5', nx: -11.8, ny: 3.5 },
-      ];
-      const curPt = pts.find((item) => item.n.classList.contains('is-current')) || null;
-      const labelOrder = pts
-        .slice()
-        .sort((a, b) => {
-          const rank = (item) =>
-            item.n.classList.contains('is-current')
-              ? 0
-              : item.isPill || item.isPeerSync
-                ? 1
-                : 2;
-          return rank(a) - rank(b);
-        });
-      for (const p of labelOrder) {
-        const lbl = p.n.querySelector('.jn-label');
-        if (!lbl || lbl.classList.contains('is-hover-only-label')) continue;
-        const isCur = p.n.classList.contains('is-current');
-        const baseSlots = p.isPill ? pillSlots : defaultSlots;
-        let candSlots = baseSlots;
-        const prefPos = p.n.dataset && p.n.dataset.labelPos;
-        const posSlotIdx = { top: 0, bottom: 1, right: 2, left: 3 }[prefPos];
-        if (posSlotIdx !== undefined) {
-          candSlots = [
-            baseSlots[posSlotIdx],
-            ...baseSlots.filter((_, idx) => idx !== posSlotIdx),
-          ];
-        } else if (
-          isCur &&
-          !p.isPill &&
-          p.n.dataset &&
-          p.n.dataset.inDx !== undefined &&
-          p.n.dataset.inDy !== undefined
-        ) {
-          const dx = Number(p.n.dataset.inDx);
-          const dy = Number(p.n.dataset.inDy);
-          if (Math.hypot(dx, dy) > 4) {
-            const orderIdxs =
-              Math.abs(dx) > Math.abs(dy) * 1.15
-                ? dx > 0
-                  ? [2, 0, 1, 3]
-                  : [3, 0, 1, 2]
-                : dy > 0
-                  ? [1, 2, 3, 0]
-                  : [0, 2, 3, 1];
-            candSlots = orderIdxs.map((idx) => baseSlots[idx]);
-          }
-        } else if (p.isBead && curPt && curPt !== p) {
-          const vx = curPt.x - p.x;
-          const vy = curPt.y - p.y;
-          const orderIdxs =
-            Math.abs(vx) > Math.abs(vy) * 1.15
-              ? vx < 0
-                ? [2, 0, 1, 3]
-                : [3, 0, 1, 2]
-              : vy < 0
-                ? [1, 2, 3, 0]
-                : [0, 2, 3, 1];
-          candSlots = orderIdxs.map((idx) => baseSlots[idx]);
-        }
-        const fontPx = isCur || p.isPill ? 11.2 : 10.2;
-        const textW = (this._estimateLocalTextWidth(lbl.textContent, fontPx, 0) + 3.6) * pxPerLocal;
-        const textH = (fontPx * 1.18 + 2.4) * pxPerLocal;
-        const cx = p.x * screenScale + p.ox * pxPerLocal;
-        const cy = p.y * screenScale + p.oy * pxPerLocal;
-        const orderedSlots = candSlots;
-        let chosenSlot = null;
-        let chosenRect = null;
-        let leastOverlap = Infinity;
-        let fallbackSlot = null;
-        let fallbackRect = null;
-        for (const sl of orderedSlots) {
-          const bx = cx + sl.nx * pxPerLocal;
-          const by = cy + sl.ny * pxPerLocal;
-          const left =
-            sl.anchor === 'start' ? bx : sl.anchor === 'end' ? bx - textW : bx - textW * 0.5;
-          const r = {
-            left,
-            right: left + textW,
-            top: by - textH * 0.82,
-            bottom: by + textH * 0.18,
-          };
-          let ovArea = 0;
-          for (const o of placedRects) {
-            const ox = Math.min(r.right, o.right) - Math.max(r.left, o.left);
-            const oy = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
-            if (ox > 0 && oy > 0) ovArea += ox * oy;
-          }
-          if (ovArea === 0) {
-            chosenSlot = sl;
-            chosenRect = r;
-            break;
-          }
-          if (ovArea < leastOverlap) {
-            leastOverlap = ovArea;
-            fallbackSlot = sl;
-            fallbackRect = r;
-          }
-        }
-        if (!chosenSlot && (isCur || p.isPill || p.isPeerSync)) {
-          chosenSlot = fallbackSlot || orderedSlots[0];
-          chosenRect = fallbackRect;
-        }
-        if (chosenSlot) {
-          lbl.style.display = '';
-          lbl.style.textAnchor = chosenSlot.anchor;
-          lbl.dataset.slotIdx = String(chosenSlot.idx);
-          setSvgAttribute(lbl, 'text-anchor', chosenSlot.anchor);
-          setSvgAttribute(lbl, 'x', chosenSlot.lx);
-          setSvgAttribute(lbl, 'y', chosenSlot.ly);
-          placedRects.push(chosenRect);
-        } else {
-          lbl.style.display = 'none';
-        }
-      }
-    }
-
     _cancelCameraAnimation() {
       this._cameraTarget = null;
       this._cameraTargetIsZoom = false;
@@ -11456,21 +10830,31 @@
       }
     }
 
-    _closeQuizPopover() {
-      const quizPopover = this._id('quiz-popover');
-      const chalBtn = this._id('act-challenge');
+    static _closePopover(ctrl, popId, btnId, cls = 'is-active', reqBtn = true) {
+      const pop = ctrl._id(popId);
+      const btn = ctrl._id(btnId);
       if (
-        !quizPopover ||
-        quizPopover.classList.contains('is-hidden') ||
-        !chalBtn ||
-        !chalBtn.classList.contains('is-menu-open')
+        !pop ||
+        pop.classList.contains('is-hidden') ||
+        (reqBtn && (!btn || !btn.classList.contains(cls)))
       ) {
         return false;
       }
-      quizPopover.classList.add('is-hidden');
-      chalBtn.classList.remove('is-menu-open');
-      chalBtn.setAttribute('aria-expanded', 'false');
+      pop.classList.add('is-hidden');
+      if (btn) {
+        btn.classList.remove(cls);
+        btn.setAttribute('aria-expanded', 'false');
+      }
       return true;
+    }
+
+    _closeQuizPopover() {
+      return HistoricalAtlasController._closePopover(
+        this,
+        'quiz-popover',
+        'act-challenge',
+        'is-menu-open'
+      );
     }
 
     _positionQuizPopover() {
@@ -11489,22 +10873,20 @@
       const btnRect = chalBtn.getBoundingClientRect();
       const barRect = navBar.getBoundingClientRect();
       if (!barRect.width) return;
-      const popWidth = Math.min(228, Math.max(180, barRect.width - 16));
+      const popWidth = Math.min(256, Math.max(180, barRect.width - 16));
       const leftPx = Math.max(8, Math.min(barRect.width - popWidth - 8, btnRect.left - barRect.left));
       quizPopover.style.left = `${Math.round(leftPx)}px`;
       quizPopover.style.right = 'auto';
     }
 
     _closeLayersPopover() {
-      const layersPopover = this._id('layers-popover');
-      const layersBtn = this._id('act-layers-menu');
-      if (!layersPopover || layersPopover.classList.contains('is-hidden')) return false;
-      layersPopover.classList.add('is-hidden');
-      if (layersBtn) {
-        layersBtn.classList.remove('is-active');
-        layersBtn.setAttribute('aria-expanded', 'false');
-      }
-      return true;
+      return HistoricalAtlasController._closePopover(
+        this,
+        'layers-popover',
+        'act-layers-menu',
+        'is-active',
+        false
+      );
     }
 
     _resetMoreCopyUi() {
@@ -11520,44 +10902,26 @@
 
     _closeMorePopover() {
       this._moreCopySeq = (this._moreCopySeq || 0) + 1;
-      const morePopover = this._id('more-popover');
-      const moreBtn = this._id('act-more-menu');
       this._resetMoreCopyUi();
-      if (
-        !morePopover ||
-        morePopover.classList.contains('is-hidden') ||
-        !moreBtn ||
-        !moreBtn.classList.contains('is-active')
-      ) {
-        return false;
-      }
-      morePopover.classList.add('is-hidden');
-      moreBtn.classList.remove('is-active');
-      moreBtn.setAttribute('aria-expanded', 'false');
-      return true;
+      return HistoricalAtlasController._closePopover(this, 'more-popover', 'act-more-menu');
     }
 
     _closeLocalePopover() {
-      const locPopover = this._id('locale-popover');
-      const locBtn = this._id('act-locale-menu');
-      if (
-        !locPopover ||
-        locPopover.classList.contains('is-hidden') ||
-        !locBtn ||
-        !locBtn.classList.contains('is-active')
-      ) {
-        return false;
-      }
-      locPopover.classList.add('is-hidden');
-      locBtn.classList.remove('is-active');
-      locBtn.setAttribute('aria-expanded', 'false');
-      return true;
+      return HistoricalAtlasController._closePopover(this, 'locale-popover', 'act-locale-menu');
+    }
+
+    _closeHeaderPopovers(except) {
+      if (except !== 'quiz') this._closeQuizPopover();
+      if (except !== 'layers') this._closeLayersPopover();
+      if (except !== 'more') this._closeMorePopover();
+      if (except !== 'locale') this._closeLocalePopover();
     }
 
     // Dismiss the topmost active popover, sheet, or mode one layer at a time.
     _dismissTopOverlay() {
       if (this._closeFeedbackModal && this._closeFeedbackModal()) return true;
       if (this._closeMobileYearEditor && this._closeMobileYearEditor()) return true;
+      if (this._closeEraMobileYearEditor && this._closeEraMobileYearEditor()) return true;
       if (this._closeLocalePopover && this._closeLocalePopover()) return true;
       if (this._closeMorePopover && this._closeMorePopover()) return true;
       if (this._closeQuizPopover && this._closeQuizPopover()) return true;
@@ -11809,20 +11173,23 @@
         const pinyinQuery = this._eventPinyinQuery(q);
         currentResults = this._queryQuickSearch(q, compare?.keys);
         const pendingSearchData = [];
-        if (
-          !this._hasEnDict() &&
-          (this.locale === 'en' || (!isComposingSearch && /[a-z]{2,}/i.test(q)))
-        ) {
-          pendingSearchData.push(this._ensureEnglishLocale());
+        if (!(opts && opts.afterPendingLoad)) {
+          if (
+            !this._hasEnDict() &&
+            (this.locale === 'en' || (!isComposingSearch && /[a-z]{2,}/i.test(q)))
+          ) {
+            pendingSearchData.push(this._ensureEnglishLocale());
+          }
+          if (!this._isLoreDetailLoaded()) pendingSearchData.push(this._ensureLoreDetail());
+          if (!this._isPersonLoaded()) pendingSearchData.push(this._ensurePerson());
+          if (/[\u4e00-\u9fff]/.test(q) && !this._hasZhHant()) {
+            pendingSearchData.push(this._ensureZhHant());
+          }
+          if (!compare && !window.ATLAS_EVENT_PINYIN && this._canMatchEventPinyin(pinyinQuery, currentResults.length)) {
+            pendingSearchData.push(this._ensureEventPinyin());
+          }
         }
-        if (!this._isLoreDetailLoaded()) pendingSearchData.push(this._ensureLoreDetail());
-        if (!this._isPersonLoaded()) pendingSearchData.push(this._ensurePerson());
-        if (/[\u4e00-\u9fff]/.test(q) && !this._hasZhHant()) {
-          pendingSearchData.push(this._ensureZhHant());
-        }
-        if (!compare && !window.ATLAS_EVENT_PINYIN && this._canMatchEventPinyin(pinyinQuery, currentResults.length)) {
-          pendingSearchData.push(this._ensureEventPinyin());
-        }
+        const isLoadingEmpty = !currentResults.length && pendingSearchData.length > 0;
         if (pendingSearchData.length) {
           const sigOf = (arr) =>
             arr
@@ -11837,17 +11204,31 @@
             if (this._personCompare !== compare || searchList.classList.contains('is-hidden') ||
                 searchInp.value.trim() !== q) return;
             const nextResults = this._queryQuickSearch(q, compare?.keys);
-            if (sigOf(nextResults) !== prevSig) renderSearchDropdown();
+            if (isLoadingEmpty || sigOf(nextResults) !== prevSig) {
+              renderSearchDropdown({ afterPendingLoad: true });
+            }
           });
         }
         activeSearchIdx = currentResults.length ? 0 : -1;
         searchList.innerHTML = '';
         if (!currentResults.length) {
           const empty = document.createElement('li');
-          const noMatch = compare
-            ? (this.locale === 'en' ? 'No other matching person' : this._zh('未找到可添加的人物'))
-            : (this.locale === 'en' ? 'No matching place, era, or event' : this._zh('未找到匹配的古今地名、州府、年号或事件'));
-          empty.innerHTML = `<span class="sr-sub">${escHtml(noMatch)}</span>`;
+          const emptyMsg = isLoadingEmpty
+            ? compare
+              ? this.locale === 'en'
+                ? 'Searching figures…'
+                : this._zh('正在检索人物…')
+              : this.locale === 'en'
+                ? 'Searching landmarks & archives…'
+                : this._zh('正在检索名胜与史料…')
+            : compare
+              ? this.locale === 'en'
+                ? 'No other matching person'
+                : this._zh('未找到可添加的人物')
+              : this.locale === 'en'
+                ? 'No matching place, era, or event'
+                : this._zh('未找到匹配的古今地名、州府、年号或事件');
+          empty.innerHTML = `<span class="sr-sub">${escHtml(emptyMsg)}</span>`;
           searchList.appendChild(empty);
           searchList.classList.remove('is-hidden');
           return;
@@ -11904,12 +11285,7 @@
       if (searchInp && searchList) {
         const searchBox = this._id('map-search-box');
         const clearSearchBtn = this._id('act-clear-search');
-        const closeTopPopovers = () => {
-          this._closeQuizPopover();
-          this._closeLayersPopover();
-          this._closeMorePopover();
-          this._closeLocalePopover();
-        };
+        const closeTopPopovers = () => this._closeHeaderPopovers();
         if (searchBox) {
           searchBox.addEventListener('click', (e) => {
             if (clearSearchBtn && e.target === clearSearchBtn) return;
@@ -12048,15 +11424,21 @@
 
     _attachListeners() {
       this._attachQuickSearchListeners();
+      this._attachHeaderPopoverListeners();
+      this._attachLayerAndControlListeners();
+      this._attachTimelineListeners();
+      this._attachKeyboardListeners();
+      this._attachViewportListeners();
+      this._attachHoverAndResizeListeners();
+    }
 
+    _attachHeaderPopoverListeners() {
       const chalBtn = this._id('act-challenge');
       const quizPopover = this._id('quiz-popover');
       if (chalBtn) {
         chalBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this._closeLayersPopover();
-          this._closeMorePopover();
-          this._closeLocalePopover();
+          this._closeHeaderPopovers('quiz');
           this._closeQuickSearch();
           if (this.challenge) {
             this._closeQuizPopover();
@@ -12064,6 +11446,15 @@
           } else if (quizPopover) {
             const willOpen = quizPopover.classList.contains('is-hidden');
             if (willOpen) {
+              if (typeof this._syncQuizPopoverDailySubtitles === 'function') {
+                this._syncQuizPopoverDailySubtitles();
+              } else {
+                this._ensureQuiz().then(() => {
+                  if (typeof this._syncQuizPopoverDailySubtitles === 'function') {
+                    this._syncQuizPopoverDailySubtitles();
+                  }
+                });
+              }
               quizPopover.classList.remove('is-hidden');
               this._positionQuizPopover();
               chalBtn.classList.add('is-menu-open');
@@ -12079,9 +11470,9 @@
         });
       }
       if (quizPopover && chalBtn) {
-        for (const [btnId, variant] of [
-          ['act-quiz-locate', 'locate'],
-          ['act-quiz-era', 'era'],
+        for (const [btnId, opts] of [
+          ['act-quiz-locate', { variant: 'locate' }],
+          ['act-quiz-era', { variant: 'era' }],
         ]) {
           const itemBtn = this._id(btnId);
           if (itemBtn) {
@@ -12090,29 +11481,17 @@
               this._closeQuizPopover();
               this.stopAutoplay();
               if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
-              this._openChallenge({ variant });
+              this._openChallenge(opts);
             });
           }
         }
-        document.addEventListener('pointerdown', (e) => {
-          if (
-            !quizPopover.classList.contains('is-hidden') &&
-            !quizPopover.contains(e.target) &&
-            !chalBtn.contains(e.target)
-          ) {
-            this._closeQuizPopover();
-          }
-        });
       }
 
       const annotTriggerBtn = this._id('act-annotate');
       if (annotTriggerBtn) {
         annotTriggerBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this._closeQuizPopover();
-          this._closeLayersPopover();
-          this._closeMorePopover();
-          this._closeLocalePopover();
+          this._closeHeaderPopovers();
           this._closeQuickSearch();
           if (this._annot && this._annot.open && typeof this.closeAnnotateBar === 'function') {
             this.closeAnnotateBar();
@@ -12128,9 +11507,7 @@
       if (layersBtn && layersPopover) {
         layersBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this._closeQuizPopover();
-          this._closeMorePopover();
-          this._closeLocalePopover();
+          this._closeHeaderPopovers('layers');
           this._closeQuickSearch();
           const willOpen = layersPopover.classList.contains('is-hidden');
           if (willOpen) {
@@ -12154,15 +11531,6 @@
             this._closeLayersPopover();
           }
         });
-        document.addEventListener('pointerdown', (e) => {
-          if (
-            !layersPopover.classList.contains('is-hidden') &&
-            !layersPopover.contains(e.target) &&
-            !layersBtn.contains(e.target)
-          ) {
-            this._closeLayersPopover();
-          }
-        });
       }
 
       const localeBtn = this._id('act-locale-menu');
@@ -12170,9 +11538,7 @@
       if (localeBtn && localePopover) {
         localeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this._closeQuizPopover();
-          this._closeLayersPopover();
-          this._closeMorePopover();
+          this._closeHeaderPopovers('locale');
           this._closeQuickSearch();
           const willOpen = localePopover.classList.contains('is-hidden');
           if (willOpen) {
@@ -12207,15 +11573,6 @@
             this._closeLocalePopover();
           });
         });
-        document.addEventListener('pointerdown', (e) => {
-          if (
-            !localePopover.classList.contains('is-hidden') &&
-            !localePopover.contains(e.target) &&
-            !localeBtn.contains(e.target)
-          ) {
-            this._closeLocalePopover();
-          }
-        });
       }
 
       const moreBtn = this._id('act-more-menu');
@@ -12223,9 +11580,7 @@
       if (moreBtn && morePopover) {
         moreBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this._closeQuizPopover();
-          this._closeLayersPopover();
-          this._closeLocalePopover();
+          this._closeHeaderPopovers('more');
           this._closeQuickSearch();
           const willOpen = morePopover.classList.contains('is-hidden');
           if (willOpen) {
@@ -12312,17 +11667,29 @@
             this._openFeedback('comment');
           });
         }
-        document.addEventListener('pointerdown', (e) => {
-          if (
-            !morePopover.classList.contains('is-hidden') &&
-            !morePopover.contains(e.target) &&
-            !moreBtn.contains(e.target)
-          ) {
-            this._closeMorePopover();
-          }
-        });
       }
 
+      document.addEventListener('pointerdown', (e) => {
+        for (const [pop, btn, close] of [
+          [quizPopover, chalBtn, () => this._closeQuizPopover()],
+          [layersPopover, layersBtn, () => this._closeLayersPopover()],
+          [localePopover, localeBtn, () => this._closeLocalePopover()],
+          [morePopover, moreBtn, () => this._closeMorePopover()],
+        ]) {
+          if (
+            pop &&
+            btn &&
+            !pop.classList.contains('is-hidden') &&
+            !pop.contains(e.target) &&
+            !btn.contains(e.target)
+          ) {
+            close();
+          }
+        }
+      });
+    }
+
+    _attachLayerAndControlListeners() {
       const bindToggle = (chkId, grpEl, inv = false) => {
         this._id(chkId).addEventListener('change', (e) => {
           grpEl.classList.toggle('is-hidden', inv ? e.target.checked : !e.target.checked);
@@ -12450,59 +11817,6 @@
         this.closeGenealogyCard();
       });
 
-      this._id('act-close-challenge').addEventListener('click', () => this.stopChallenge());
-      this._id('act-next-round').addEventListener('click', () => {
-        if (!this.challenge || this._id('act-next-round').onclick) return;
-        if (this.challenge.variant === 'era') {
-          if (!this.challenge.answered) {
-            if (typeof this._evaluateEraGuess === 'function') this._evaluateEraGuess();
-            return;
-          }
-          this.challenge.index++;
-          if (this.challenge.index >= this.challenge.deck.length) {
-            if (typeof this._finishEraChallenge === 'function') this._finishEraChallenge();
-          } else if (typeof this.presentEraRound === 'function') {
-            this.presentEraRound();
-          }
-          return;
-        }
-        if (this.challenge.pendingGuess && !this.challenge.answered) {
-          this._evaluateLocateClick(
-            this.challenge.pendingGuess[0],
-            this.challenge.pendingGuess[1]
-          );
-          return;
-        }
-        this.challenge.index++;
-        if (this.challenge.index >= this.challenge.deck.length) {
-          this._finishChallenge();
-        } else {
-          this.presentChallengeRound();
-        }
-      });
-      const quizMobileCta = this._id('act-quiz-mobile-cta');
-      if (quizMobileCta) {
-        quizMobileCta.addEventListener('click', () => {
-          const nextBtn = this._id('act-next-round');
-          if (nextBtn) nextBtn.click();
-        });
-      }
-      const quizMobileAgain = this._id('act-quiz-mobile-again');
-      if (quizMobileAgain) {
-        quizMobileAgain.addEventListener('click', () => {
-          const nextBtn = this._id('act-next-round');
-          if (nextBtn) nextBtn.click();
-        });
-      }
-      const quizMobileShare = this._id('act-quiz-mobile-share');
-      if (quizMobileShare) {
-        quizMobileShare.addEventListener('click', () => {
-          const shareBtn = this._id('act-share-quiz');
-          if (shareBtn && typeof shareBtn.onclick === 'function') shareBtn.click();
-          else if (typeof this._openQuizPoster === 'function') this._openQuizPoster();
-        });
-      }
-
       const musicBtn = this._id('act-music');
       if (musicBtn) {
         musicBtn.addEventListener('click', () => this.toggleMusic());
@@ -12543,7 +11857,9 @@
           });
         });
       }
+    }
 
+    _attachTimelineListeners() {
       this._id('inp-year').addEventListener('change', (e) => {
         if (this.challenge) return;
         const raw = String(e.target.value || '').trim();
@@ -12647,7 +11963,9 @@
           } catch (_) {}
         });
       }
+    }
 
+    _attachKeyboardListeners() {
       // Keyboard navigation
       window.addEventListener('keydown', (e) => {
         if (e.isComposing || e.keyCode === 229) return;
@@ -12665,7 +11983,11 @@
         ) {
           return;
         }
-        if ((e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) && e.target.tagName !== 'INPUT') {
+        if (
+          (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) &&
+          (!e.target || e.target.tagName !== 'INPUT')
+        ) {
+          const searchInp = this._id('inp-map-search');
           if (!this.challenge && searchInp) {
             e.preventDefault();
             searchInp.focus();
@@ -12790,7 +12112,9 @@
           this._dismissTopOverlay();
         }
       });
+    }
 
+    _attachViewportListeners() {
       // SVG Zoom & Pan (Mouse Wheel + Single-Finger Pan + Two-Finger Pinch Zoom)
       const viewportFrame = this._id('viewport-frame') || this.svg;
       viewportFrame.addEventListener(
@@ -12800,7 +12124,7 @@
             e.target &&
             e.target.closest &&
             e.target.closest(
-              '#genealogy-card, #journey-card, #milestone-balloon, #map-search-results, #challenge-card, #annotate-bar, #annotate-pin-editor, #annotate-marker-menu'
+              '#genealogy-card, #journey-card, #milestone-balloon, #map-search-results, #challenge-card, #annotate-bar, #annotate-pin-editor'
             )
           ) {
             return;
@@ -12970,312 +12294,6 @@
           this._scheduleCameraUpdate();
         }
       });
-
-      const inspectPointTooltip = (e) => {
-        if (this.challenge && !this.challenge.answered) {
-          this.hoverTip.classList.add('is-hidden');
-          this.hoverTip.classList.remove('is-interactive');
-          return;
-        }
-        const target = document.elementFromPoint(e.clientX, e.clientY) || e.target;
-        if (
-          !target ||
-          (this.svg && typeof this.svg.contains === 'function' && !this.svg.contains(target)) ||
-          target === this.svg ||
-          target.id === 'ocean-bg' ||
-          target.id === 'terrain-relief-img'
-        ) {
-          this.hoverTip.classList.add('is-hidden');
-          this.hoverTip.classList.remove('is-interactive');
-          return;
-        }
-        const rawStack = document.elementsFromPoint
-          ? document.elementsFromPoint(e.clientX, e.clientY)
-          : [];
-        const stack = rawStack.length ? rawStack : target ? [target] : [];
-        const findClosest = (sel) => {
-          for (const el of stack) {
-            const hit = el && el.closest && el.closest(sel);
-            if (hit) return hit;
-          }
-          return null;
-        };
-        const journeyNodeEl = findClosest('.journey-node');
-        const corridorNodeEl = this.activeCorridorFocus ? findClosest('.corridor-node') : null;
-        const settlementNameEl = findClosest('.settlement-node .name');
-        const settlementEl = findClosest('.settlement-node');
-        const corridorEl = findClosest('.corridor-hit, .corridor-line');
-        const milestoneEl = findClosest('.milestone-pin');
-        const cur = this.dynasties[this.dynastyIdx];
-        const mHit = milestoneEl && cur ? this._resolvePinMilestone(cur, milestoneEl) : null;
-        const mHitCoord =
-          milestoneEl && milestoneEl.dataset.lng !== undefined && milestoneEl.dataset.lat !== undefined
-            ? [Number(milestoneEl.dataset.lng), Number(milestoneEl.dataset.lat)]
-            : mHit && mHit.coord;
-        const coCity =
-          !settlementEl && mHitCoord
-            ? this._findCoLocatedSettlement(cur, mHitCoord[0], mHitCoord[1], 28)
-            : null;
-
-        if (journeyNodeEl && this.activeCustomRoute) {
-          const sIdx = Number(journeyNodeEl.dataset.stopIdx);
-          const stop = this.activeCustomRoute[sIdx];
-          if (stop) {
-            const rawLabel = stop.query || stop.name;
-            const isEn = this.locale === 'en';
-            const label = isEn ? this.trTerm(rawLabel) : rawLabel;
-            const mod =
-              stop.modern && stop.modern !== rawLabel
-                ? isEn
-                  ? ` (Now ${this.trModernCity(stop.modern)})`
-                  : `（今${stop.modern}）`
-                : '';
-            const yr = this.formatYear(stop.year !== undefined ? stop.year : this.year);
-            this._showHoverTip(
-              e,
-              `<b>${sIdx + 1}. ${label}${mod}</b><div class="tt-sub">${yr} · ${
-                isEn
-                  ? 'Click to jump to this year & trace history'
-                  : '点击切换至该年份并查看历代沿革'
-              }</div>`
-            );
-            return;
-          }
-        } else if (journeyNodeEl && this.activePerson) {
-          const sIdx = Number(journeyNodeEl.dataset.stopIdx);
-          const ev = this.activePerson.events[sIdx];
-          if (ev) {
-            const isEn = this.locale === 'en';
-            const place = isEn ? ev.siteEn || this.trTerm(ev.siteZh) : ev.siteZh;
-            const yr = this.formatYear(ev.year);
-            const whoPrefix =
-              this.activePerson.isMulti && ev.personZh
-                ? `[${isEn ? ev.personEn : ev.personZh} #${ev.personStepNum}] `
-                : `${sIdx + 1}. `;
-            const intNote =
-              this.activePerson.isMulti && ev.intersection
-                ? `<div class="tt-sub" style="color:#d97b66;font-weight:700">${
-                    ev.intersection.kind === 'same_time'
-                      ? isEn
-                        ? '✦ Contemporaneous Spacetime Intersection'
-                        : '✦ 同代相逢交汇点'
-                      : isEn
-                        ? '◈ Cross-Era Spacetime Co-location'
-                        : '◈ 异代同地交汇点'
-                  }</div>`
-                : '';
-            this._showHoverTip(
-              e,
-              `<b>${whoPrefix}${yr} · ${place}</b>${intNote}<div class="tt-sub">${
-                isEn ? ev.textEn : ev.textZh
-              }</div>`
-            );
-            return;
-          }
-        } else if (corridorNodeEl) {
-          const isEn = this.locale === 'en';
-          const nodeName = corridorNodeEl.dataset.name || '';
-          const nodeMod = corridorNodeEl.dataset.modern || '';
-          const nodeModEn = corridorNodeEl.dataset.modernEn || '';
-          const routeTitle = corridorNodeEl.dataset.corrTitle || '';
-          const modSuffix = isEn
-            ? nodeModEn && nodeModEn !== nodeName
-              ? ` (Now ${nodeModEn})`
-              : ''
-            : nodeMod && nodeMod !== nodeName
-              ? `（今${nodeMod}）`
-              : '';
-          const traceHint = isEn ? 'Click to trace place history' : '点击查看此地历代沿革';
-          this._showHoverTip(
-            e,
-            `<b>${escHtml(nodeName)}${escHtml(modSuffix)}</b><div class="tt-sub">${
-              routeTitle ? escHtml(routeTitle) + ' · ' : ''
-            }${traceHint}</div>`
-          );
-          return;
-        } else if (milestoneEl && !settlementNameEl && mHit) {
-          const eraPart = this.locale === 'en' ? '' : ` · ${this._eventEraLabel(cur, mHit)}`;
-          const pinSiteIdx =
-            milestoneEl.dataset.siteIdx !== undefined ? Number(milestoneEl.dataset.siteIdx) : -1;
-          const alreadyOpen =
-            this.activeMilestone &&
-            this.activeMilestone.dynastyKey === cur.key &&
-            this.activeMilestone.milestone === mHit &&
-            (pinSiteIdx < 0 || this.activeMilestone.siteIdx === pinSiteIdx) &&
-            !this.milestoneBalloon.classList.contains('is-hidden');
-          const hasCity = Boolean(settlementEl || coCity);
-          const actionHint = alreadyOpen
-            ? this.locale === 'en'
-              ? 'Click again to trace place history'
-              : '再次点击查看此地历代沿革'
-            : hasCity
-              ? this.locale === 'en'
-                ? 'Click for event · Click city name to trace history'
-                : '点击查看事件 · 点击城名查历代沿革'
-              : this.uiStr('click_for_detail', '点击查看详情');
-          this._showHoverTip(
-            e,
-            `<b>◆ ${this.formatYear(mHit.year)}${eraPart} · ${this.milestoneHeadline(cur, mHit)}</b><div class="tt-sub">${
-              mHit.site ? SVG_ICONS.pin + ' ' + this.milestoneSite(cur, mHit) + ' · ' : ''
-            }${actionHint}</div>`
-          );
-        } else if (settlementEl && settlementEl.classList.contains('is-pass')) {
-          const pName = settlementEl.dataset.ancient;
-          const pMod = settlementEl.dataset.modern;
-          const pRange = settlementEl.dataset.remark;
-          const passObj =
-            settlementEl.dataset.passKey &&
-            (HistoricalAtlasController.STRATEGIC_PASSES || []).find(
-              (p) => p.key === settlementEl.dataset.passKey
-            );
-          const pChoke =
-            settlementEl.dataset.chokepoint ||
-            (passObj
-              ? this.locale === 'en'
-                ? passObj.chokepointEn
-                : this._zh(passObj.chokepointZh || '')
-              : '') ||
-            '';
-          const badge = this.locale === 'en' ? '[Strategic Pass]' : '【天下名关】';
-          const traceHint =
-            this.locale === 'en' ? 'Click to view pass history & battles ›' : '点击查看关隘形胜与历代战史 ›';
-          const locStr = this.locale === 'en' ? ` (Now ${pMod})` : `（今${pMod}）`;
-          this._showHoverTip(
-            e,
-            `<b>${badge} ${pName}${locStr}</b><div class="tt-sub">${pRange}${pChoke ? ' · ' + pChoke : ''}</div><div class="tt-sub">${traceHint}</div>`
-          );
-        } else if (settlementEl || coCity) {
-          const isModernDyn = Boolean(cur && (cur.key === 'roc' || cur.key === 'prc'));
-          const rawAnc = settlementEl
-            ? settlementEl.dataset.ancient
-            : this._settlementAncient(coCity, this.year);
-          const rawMod = settlementEl ? settlementEl.dataset.modern : coCity.modern || '';
-          const rawRem = settlementEl ? settlementEl.dataset.remark : coCity.remark || '';
-          const anc = isModernDyn ? this.trModernCity(rawAnc) : this.trTerm(rawAnc);
-          const mod = this.trModernCity(rawMod);
-          const rem = this.trTerm(rawRem);
-          const hasDiffMod = Boolean(rawMod && rawMod !== rawAnc);
-          const traceHint = this.locale === 'en' ? ' · Click to trace history' : ' · 点击查看历代沿革';
-          const sub =
-            this.locale === 'en'
-              ? `${hasDiffMod ? 'Now ' + mod : 'Same modern name'}${rem ? ' · ' + rem : ''}${traceHint}`
-              : `${hasDiffMod ? '今 ' + mod : '古今同名'}${rem ? ' · ' + rem : ''}${traceHint}`;
-          this._showHoverTip(
-            e,
-            `<b>${anc}</b><div class="tt-sub">${sub}</div>`,
-            settlementEl ? settlementEl.querySelector('.name') : null
-          );
-        } else if (corridorEl) {
-          const corrGroup = corridorEl.dataset.corrGroup || corridorEl.dataset.corrKind || '';
-          const isFocused = Boolean(
-            this.activeCorridorFocus && this.activeCorridorFocus.group === corrGroup
-          );
-          const actionHint = isFocused
-            ? this.locale === 'en'
-              ? 'Click to exit route focus'
-              : '点击退出路线高亮'
-            : this.locale === 'en'
-              ? 'Click to highlight route & key stops'
-              : '点击高亮路线与沿线节点';
-          this._showHoverTip(
-            e,
-            `<b>${escHtml(corridorEl.dataset.corrTitle || '')}</b><div class="tt-sub">${escHtml(
-              corridorEl.dataset.corrSummary || ''
-            )}</div><div class="tt-sub">${actionHint}</div>`
-          );
-        } else if (
-          target &&
-          target.dataset &&
-          (target.dataset.prefTitle ||
-            target.dataset.polityTitle ||
-            target.dataset.provTitle ||
-            target.dataset.countryTitle)
-        ) {
-          const findData = (key) => {
-            const hit = stack.find((el) => el.dataset && el.dataset[key]);
-            return hit ? hit.dataset : null;
-          };
-          const pref = findData('prefTitle');
-          const pol = findData('polityTitle');
-          const prov = findData('provTitle');
-          const country = findData('countryTitle');
-
-          let reg = null;
-          if (
-            pol &&
-            pol.polityRole !== 'neighbor' &&
-            this.grpPrefectures &&
-            !this.grpPrefectures.classList.contains('is-hidden') &&
-            this.lastRenderedSnap &&
-            Array.isArray(this.lastRenderedSnap.regions) &&
-            this.lastRenderedSnap.regions.length
-          ) {
-            const [sx, sy] = this._clientToSvgPoint(e.clientX, e.clientY);
-            const [lng, lat] = this.projector.toGeo(sx, sy);
-            reg =
-              this.lastRenderedSnap.regions.find(
-                (r) => r && r.title && r.shape && MercatorProjector.pointInShape(lng, lat, r.shape)
-              ) || null;
-          }
-          const formatAdminLabel = (rawTitle, rawCat) => {
-            const name = this.trTerm(rawTitle);
-            const isEmigre = rawCat === '侨州' || rawCat === '侨郡';
-            return this.locale === 'en'
-              ? name + (isEmigre ? ' (Emigre)' : '')
-              : name + (rawCat && !name.endsWith(rawCat) ? '（' + rawCat + '）' : '');
-          };
-
-          const lines = [];
-          if (pref) {
-            lines.push(`<b>${formatAdminLabel(pref.prefTitle, pref.prefCategory)}</b>`);
-            if (pol) {
-              const regSuffix =
-                reg && reg.title !== pref.prefTitle
-                  ? ` · ${formatAdminLabel(reg.title, reg.category)}`
-                  : '';
-              lines.push(
-                `<div class="tt-sub">${this.uiStr('belongs_to', '属 ')}${this.trTerm(pol.polityTitle)}${regSuffix}</div>`
-              );
-            }
-          } else if (reg) {
-            lines.push(`<b>${formatAdminLabel(reg.title, reg.category)}</b>`);
-            if (pol) {
-              lines.push(
-                `<div class="tt-sub">${this.uiStr('belongs_to', '属 ')}${this.trTerm(pol.polityTitle)}</div>`
-              );
-            }
-          } else if (pol) {
-            const tag =
-              pol.polityRole === 'neighbor'
-                ? this.uiStr('tag_neighbor', '（同期周边政权）')
-                : pol.polityRole === 'protectorate'
-                  ? this.uiStr('tag_prot', '（都护府 / 羁縻）')
-                  : this.uiStr('tag_hist', '（历史疆域）');
-            lines.push(`<b>${this.trTerm(pol.polityTitle)}</b> <span class="tt-sub">${tag}</span>`);
-          }
-          if (prov) {
-            lines.push(
-              `<div class="tt-sub">${this.uiStr('now_prov', '今：')}${this.trTerm(prov.provTitle)}</div>`
-            );
-          } else if (country) {
-            lines.push(
-              `<div class="tt-sub">${this.uiStr('now_prov', '今：')}${this.trTerm(country.countryTitle)}</div>`
-            );
-          }
-          if (e.pointerType === 'touch') {
-            const [sx, sy] = this._clientToSvgPoint(e.clientX, e.clientY);
-            const [lng, lat] = this.projector.toGeo(sx, sy);
-            const btnLbl = this.locale === 'en' ? 'Trace Place History ›' : '查看此地历代沿革 ›';
-            lines.push(
-              `<div><button type="button" class="tt-trace-btn" data-lng="${lng.toFixed(3)}" data-lat="${lat.toFixed(3)}">${SVG_ICONS.pin} ${btnLbl}</button></div>`
-            );
-          }
-          this._showHoverTip(e, lines.join(''));
-        } else {
-          this.hoverTip.classList.add('is-hidden');
-          this.hoverTip.classList.remove('is-interactive');
-        }
-      };
 
       const endPointer = (e) => {
         if (typeof this._onAnnotPointerUp === 'function' && this._onAnnotPointerUp(e)) {
@@ -13548,7 +12566,7 @@
           if (e.pointerType !== 'touch') this._clearCorridor();
 
           if (e.pointerType === 'touch') {
-            inspectPointTooltip(e);
+            this._inspectPointTooltip(e);
           }
         }
       };
@@ -13568,7 +12586,9 @@
         const [lng, lat] = this.projector.toGeo(sx, sy);
         this._openGenealogy(lng, lat);
       });
+    }
 
+    _attachHoverAndResizeListeners() {
       // Hover tooltips (Desktop pointermove — coalesced to once per animation frame)
       const frame = this._id('viewport-frame');
       frame.addEventListener('pointermove', (e) => {
@@ -13594,7 +12614,7 @@
           if (!ev || this.dragState || this.pinchState || this._camRaf != null || this._cameraSettleTimer != null) {
             return;
           }
-          inspectPointTooltip(ev);
+          this._inspectPointTooltip(ev);
         });
       });
 
@@ -13629,6 +12649,8 @@
                   : 3;
             if (this._eraDockLastTier !== tierNow) {
               this._renderEraDock();
+            } else if (typeof this._setEraRulerView === 'function' && this.challenge._rulerView) {
+              this._setEraRulerView(this.challenge._rulerView.start, this.challenge._rulerView.end);
             }
           }
         }
@@ -13662,6 +12684,312 @@
           this._scrubberRailWidth = 0;
         });
         this._cameraResizeObserver.observe(this.svg);
+      }
+    }
+
+    _inspectPointTooltip(e) {
+      if (this.challenge && !this.challenge.answered) {
+        this.hoverTip.classList.add('is-hidden');
+        this.hoverTip.classList.remove('is-interactive');
+        return;
+      }
+      const target = document.elementFromPoint(e.clientX, e.clientY) || e.target;
+      if (
+        !target ||
+        (this.svg && typeof this.svg.contains === 'function' && !this.svg.contains(target)) ||
+        target === this.svg ||
+        target.id === 'ocean-bg' ||
+        target.id === 'terrain-relief-img'
+      ) {
+        this.hoverTip.classList.add('is-hidden');
+        this.hoverTip.classList.remove('is-interactive');
+        return;
+      }
+      const rawStack = document.elementsFromPoint
+        ? document.elementsFromPoint(e.clientX, e.clientY)
+        : [];
+      const stack = rawStack.length ? rawStack : target ? [target] : [];
+      const findClosest = (sel) => {
+        for (const el of stack) {
+          const hit = el && el.closest && el.closest(sel);
+          if (hit) return hit;
+        }
+        return null;
+      };
+      const journeyNodeEl = findClosest('.journey-node');
+      const corridorNodeEl = this.activeCorridorFocus ? findClosest('.corridor-node') : null;
+      const settlementNameEl = findClosest('.settlement-node .name');
+      const settlementEl = findClosest('.settlement-node');
+      const corridorEl = findClosest('.corridor-hit, .corridor-line');
+      const milestoneEl = findClosest('.milestone-pin');
+      const cur = this.dynasties[this.dynastyIdx];
+      const mHit = milestoneEl && cur ? this._resolvePinMilestone(cur, milestoneEl) : null;
+      const mHitCoord =
+        milestoneEl && milestoneEl.dataset.lng !== undefined && milestoneEl.dataset.lat !== undefined
+          ? [Number(milestoneEl.dataset.lng), Number(milestoneEl.dataset.lat)]
+          : mHit && mHit.coord;
+      const coCity =
+        !settlementEl && mHitCoord
+          ? this._findCoLocatedSettlement(cur, mHitCoord[0], mHitCoord[1], 28)
+          : null;
+
+      if (journeyNodeEl && this.activeCustomRoute) {
+        const sIdx = Number(journeyNodeEl.dataset.stopIdx);
+        const stop = this.activeCustomRoute[sIdx];
+        if (stop) {
+          const rawLabel = stop.query || stop.name;
+          const isEn = this.locale === 'en';
+          const label = isEn ? this.trTerm(rawLabel) : rawLabel;
+          const mod =
+            stop.modern && stop.modern !== rawLabel
+              ? isEn
+                ? ` (Now ${this.trModernCity(stop.modern)})`
+                : `（今${stop.modern}）`
+              : '';
+          const yr = this.formatYear(stop.year !== undefined ? stop.year : this.year);
+          this._showHoverTip(
+            e,
+            `<b>${sIdx + 1}. ${label}${mod}</b><div class="tt-sub">${yr} · ${
+              isEn
+                ? 'Click to jump to this year & trace history'
+                : '点击切换至该年份并查看历代沿革'
+            }</div>`
+          );
+          return;
+        }
+      } else if (journeyNodeEl && this.activePerson) {
+        const sIdx = Number(journeyNodeEl.dataset.stopIdx);
+        const ev = this.activePerson.events[sIdx];
+        if (ev) {
+          const isEn = this.locale === 'en';
+          const place = isEn ? ev.siteEn || this.trTerm(ev.siteZh) : ev.siteZh;
+          const yr = this.formatYear(ev.year);
+          const whoPrefix =
+            this.activePerson.isMulti && ev.personZh
+              ? `[${isEn ? ev.personEn : ev.personZh} #${ev.personStepNum}] `
+              : `${sIdx + 1}. `;
+          const intNote =
+            this.activePerson.isMulti && ev.intersection
+              ? `<div class="tt-sub" style="color:#d97b66;font-weight:700">${
+                  ev.intersection.kind === 'same_time'
+                    ? isEn
+                      ? '✦ Contemporaneous Spacetime Intersection'
+                      : '✦ 同代相逢交汇点'
+                    : isEn
+                      ? '◈ Cross-Era Spacetime Co-location'
+                      : '◈ 异代同地交汇点'
+                }</div>`
+              : '';
+          this._showHoverTip(
+            e,
+            `<b>${whoPrefix}${yr} · ${place}</b>${intNote}<div class="tt-sub">${
+              isEn ? ev.textEn : ev.textZh
+            }</div>`
+          );
+          return;
+        }
+      } else if (corridorNodeEl) {
+        const isEn = this.locale === 'en';
+        const nodeName = corridorNodeEl.dataset.name || '';
+        const nodeMod = corridorNodeEl.dataset.modern || '';
+        const nodeModEn = corridorNodeEl.dataset.modernEn || '';
+        const routeTitle = corridorNodeEl.dataset.corrTitle || '';
+        const modSuffix = isEn
+          ? nodeModEn && nodeModEn !== nodeName
+            ? ` (Now ${nodeModEn})`
+            : ''
+          : nodeMod && nodeMod !== nodeName
+            ? `（今${nodeMod}）`
+            : '';
+        const traceHint = isEn ? 'Click to trace place history' : '点击查看此地历代沿革';
+        this._showHoverTip(
+          e,
+          `<b>${escHtml(nodeName)}${escHtml(modSuffix)}</b><div class="tt-sub">${
+            routeTitle ? escHtml(routeTitle) + ' · ' : ''
+          }${traceHint}</div>`
+        );
+        return;
+      } else if (milestoneEl && !settlementNameEl && mHit) {
+        const eraPart = this.locale === 'en' ? '' : ` · ${this._eventEraLabel(cur, mHit)}`;
+        const pinSiteIdx =
+          milestoneEl.dataset.siteIdx !== undefined ? Number(milestoneEl.dataset.siteIdx) : -1;
+        const alreadyOpen =
+          this.activeMilestone &&
+          this.activeMilestone.dynastyKey === cur.key &&
+          this.activeMilestone.milestone === mHit &&
+          (pinSiteIdx < 0 || this.activeMilestone.siteIdx === pinSiteIdx) &&
+          !this.milestoneBalloon.classList.contains('is-hidden');
+        const hasCity = Boolean(settlementEl || coCity);
+        const actionHint = alreadyOpen
+          ? this.locale === 'en'
+            ? 'Click again to trace place history'
+            : '再次点击查看此地历代沿革'
+          : hasCity
+            ? this.locale === 'en'
+              ? 'Click for event · Click city name to trace history'
+              : '点击查看事件 · 点击城名查历代沿革'
+            : this.uiStr('click_for_detail', '点击查看详情');
+        this._showHoverTip(
+          e,
+          `<b>◆ ${this.formatYear(mHit.year)}${eraPart} · ${this.milestoneHeadline(cur, mHit)}</b><div class="tt-sub">${
+            mHit.site ? SVG_ICONS.pin + ' ' + this.milestoneSite(cur, mHit) + ' · ' : ''
+          }${actionHint}</div>`
+        );
+      } else if (settlementEl && settlementEl.classList.contains('is-pass')) {
+        const pName = settlementEl.dataset.ancient;
+        const pMod = settlementEl.dataset.modern;
+        const pRange = settlementEl.dataset.remark;
+        const passObj =
+          settlementEl.dataset.passKey &&
+          (HistoricalAtlasController.STRATEGIC_PASSES || []).find(
+            (p) => p.key === settlementEl.dataset.passKey
+          );
+        const pChoke =
+          settlementEl.dataset.chokepoint ||
+          (passObj
+            ? this.locale === 'en'
+              ? passObj.chokepointEn
+              : this._zh(passObj.chokepointZh || '')
+            : '') ||
+          '';
+        const badge = this.locale === 'en' ? '[Strategic Pass]' : '【天下名关】';
+        const traceHint =
+          this.locale === 'en' ? 'Click to view pass history & battles ›' : '点击查看关隘形胜与历代战史 ›';
+        const locStr = this.locale === 'en' ? ` (Now ${pMod})` : `（今${pMod}）`;
+        this._showHoverTip(
+          e,
+          `<b>${badge} ${pName}${locStr}</b><div class="tt-sub">${pRange}${pChoke ? ' · ' + pChoke : ''}</div><div class="tt-sub">${traceHint}</div>`
+        );
+      } else if (settlementEl || coCity) {
+        const isModernDyn = Boolean(cur && (cur.key === 'roc' || cur.key === 'prc'));
+        const rawAnc = settlementEl
+          ? settlementEl.dataset.ancient
+          : this._settlementAncient(coCity, this.year);
+        const rawMod = settlementEl ? settlementEl.dataset.modern : coCity.modern || '';
+        const rawRem = settlementEl ? settlementEl.dataset.remark : coCity.remark || '';
+        const anc = isModernDyn ? this.trModernCity(rawAnc) : this.trTerm(rawAnc);
+        const mod = this.trModernCity(rawMod);
+        const rem = this.trTerm(rawRem);
+        const hasDiffMod = Boolean(rawMod && rawMod !== rawAnc);
+        const traceHint = this.locale === 'en' ? ' · Click to trace history' : ' · 点击查看历代沿革';
+        const sub =
+          this.locale === 'en'
+            ? `${hasDiffMod ? 'Now ' + mod : 'Same modern name'}${rem ? ' · ' + rem : ''}${traceHint}`
+            : `${hasDiffMod ? '今 ' + mod : '古今同名'}${rem ? ' · ' + rem : ''}${traceHint}`;
+        this._showHoverTip(
+          e,
+          `<b>${anc}</b><div class="tt-sub">${sub}</div>`,
+          settlementEl ? settlementEl.querySelector('.name') : null
+        );
+      } else if (corridorEl) {
+        const corrGroup = corridorEl.dataset.corrGroup || corridorEl.dataset.corrKind || '';
+        const isFocused = Boolean(
+          this.activeCorridorFocus && this.activeCorridorFocus.group === corrGroup
+        );
+        const actionHint = isFocused
+          ? this.locale === 'en'
+            ? 'Click to exit route focus'
+            : '点击退出路线高亮'
+          : this.locale === 'en'
+            ? 'Click to highlight route & key stops'
+            : '点击高亮路线与沿线节点';
+        this._showHoverTip(
+          e,
+          `<b>${escHtml(corridorEl.dataset.corrTitle || '')}</b><div class="tt-sub">${escHtml(
+            corridorEl.dataset.corrSummary || ''
+          )}</div><div class="tt-sub">${actionHint}</div>`
+        );
+      } else if (
+        target &&
+        target.dataset &&
+        (target.dataset.prefTitle ||
+          target.dataset.polityTitle ||
+          target.dataset.provTitle ||
+          target.dataset.countryTitle)
+      ) {
+        const findData = (key) => {
+          const hit = stack.find((el) => el.dataset && el.dataset[key]);
+          return hit ? hit.dataset : null;
+        };
+        const pref = findData('prefTitle');
+        const pol = findData('polityTitle');
+        const prov = findData('provTitle');
+        const country = findData('countryTitle');
+
+        let reg = null;
+        if (
+          pol &&
+          pol.polityRole !== 'neighbor' &&
+          this.grpPrefectures &&
+          !this.grpPrefectures.classList.contains('is-hidden') &&
+          this.lastRenderedSnap &&
+          Array.isArray(this.lastRenderedSnap.regions) &&
+          this.lastRenderedSnap.regions.length
+        ) {
+          const [sx, sy] = this._clientToSvgPoint(e.clientX, e.clientY);
+          const [lng, lat] = this.projector.toGeo(sx, sy);
+          reg =
+            this.lastRenderedSnap.regions.find(
+              (r) => r && r.title && r.shape && MercatorProjector.pointInShape(lng, lat, r.shape)
+            ) || null;
+        }
+        const formatAdminLabel = (rawTitle, rawCat) => {
+          const name = this.trTerm(rawTitle);
+          const isEmigre = rawCat === '侨州' || rawCat === '侨郡';
+          return this.locale === 'en'
+            ? name + (isEmigre ? ' (Emigre)' : '')
+            : name + (rawCat && !name.endsWith(rawCat) ? '（' + rawCat + '）' : '');
+        };
+
+        const lines = [];
+        if (pref) {
+          lines.push(`<b>${formatAdminLabel(pref.prefTitle, pref.prefCategory)}</b>`);
+          if (pol) {
+            const regSuffix =
+              reg && reg.title !== pref.prefTitle
+                ? ` · ${formatAdminLabel(reg.title, reg.category)}`
+                : '';
+            lines.push(
+              `<div class="tt-sub">${this.uiStr('belongs_to', '属 ')}${this.trTerm(pol.polityTitle)}${regSuffix}</div>`
+            );
+          }
+        } else if (reg) {
+          lines.push(`<b>${formatAdminLabel(reg.title, reg.category)}</b>`);
+          if (pol) {
+            lines.push(
+              `<div class="tt-sub">${this.uiStr('belongs_to', '属 ')}${this.trTerm(pol.polityTitle)}</div>`
+            );
+          }
+        } else if (pol) {
+          const tag =
+            pol.polityRole === 'neighbor'
+              ? this.uiStr('tag_neighbor', '（同期周边政权）')
+              : pol.polityRole === 'protectorate'
+                ? this.uiStr('tag_prot', '（都护府 / 羁縻）')
+                : this.uiStr('tag_hist', '（历史疆域）');
+          lines.push(`<b>${this.trTerm(pol.polityTitle)}</b> <span class="tt-sub">${tag}</span>`);
+        }
+        if (prov) {
+          lines.push(
+            `<div class="tt-sub">${this.uiStr('now_prov', '今：')}${this.trTerm(prov.provTitle)}</div>`
+          );
+        } else if (country) {
+          lines.push(
+            `<div class="tt-sub">${this.uiStr('now_prov', '今：')}${this.trTerm(country.countryTitle)}</div>`
+          );
+        }
+        if (e.pointerType === 'touch') {
+          const [sx, sy] = this._clientToSvgPoint(e.clientX, e.clientY);
+          const [lng, lat] = this.projector.toGeo(sx, sy);
+          const btnLbl = this.locale === 'en' ? 'Trace Place History ›' : '查看此地历代沿革 ›';
+          lines.push(
+            `<div><button type="button" class="tt-trace-btn" data-lng="${lng.toFixed(3)}" data-lat="${lat.toFixed(3)}">${SVG_ICONS.pin} ${btnLbl}</button></div>`
+          );
+        }
+        this._showHoverTip(e, lines.join(''));
+      } else {
+        this.hoverTip.classList.add('is-hidden');
+        this.hoverTip.classList.remove('is-interactive');
       }
     }
 
@@ -14213,7 +13541,7 @@
       }
       if (q.has('polity')) {
         const pKey = (q.get('polity') || '').trim();
-        if (pKey) afterFullSnapshots(() => this.openPolityByKey(pKey));
+        if (pKey) afterFullSnapshots(() => this._openPolityByKey(pKey));
       }
       if (q.has('layers')) {
         setTimeout(() => {

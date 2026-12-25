@@ -2,14 +2,14 @@
   "type": "FeatureCollection",
   "license": "Approximate historical boundaries for illustration, not surveyed borders. When reusing, credit Jiangshan Atlas (https://github.com/DeanChensj/jiangshan-map) and the sources in data/atlas/README.md. Prefecture-level (郡/州/府) boundaries derive from CHGIS V6 and the Hartwell China Historical GIS: academic, non-commercial use only; do not redistribute; not licensed under GPL-3.0.",
   "snapshot": {
-    "caption": "200—207 年 · 官渡之战与曹操统一北方",
-    "note": "200 年曹操于官渡之战以少胜多击败袁绍主力，随后平定冀、青、幽、并四州及乌桓，基本统一北方；南方刘表据荆州、刘璋据益州、孙权嗣位统事江东。",
+    "caption": "204—207 年 · 曹操破邺城与统一北方",
+    "note": "204 年曹操引漳水围破邺城、领冀州牧，继而平定青、幽、并三州及乌桓，基本统一北方；南方刘表据荆州、刘璋据益州、孙权统事江东。",
     "prefRef": "s_donghan_123",
     "regionRef": "s_donghan",
     "polities": [
       "曹操",
       "s_donghan_d1/公孙氏（辽东）",
-      "s_donghan_d2/马腾 · 韩遂",
+      "s_donghan_d2/马腾、韩遂",
       "s_donghan_d2/张鲁",
       "s_donghan_d1/刘表",
       "s_donghan_d2/刘璋",
@@ -759,21 +759,6 @@
               [109.74, 33.26],
               [109.62, 33.28],
               [109.44, 33.15]
-            ]
-          ],
-          [
-            [
-              [110.45, 41.3],
-              [110.3, 41.4],
-              [110.19, 41.39],
-              [110.08, 41.36],
-              [109.97, 41.38],
-              [109.68, 41.49],
-              [109.64, 41.43],
-              [109.69, 41.32],
-              [109.7, 41.32],
-              [109.83, 41.3],
-              [110.45, 41.3]
             ]
           ],
           [

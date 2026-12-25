@@ -36,6 +36,7 @@ function buildZhContent({ mapBase }) {
     { id: 'sec-sharing', label: '三、分享与嵌入' },
     { id: 'sec-disclaimer', label: '四、数据与声明' },
     { id: 'sec-contact', label: '五、勘误与联系' },
+    { id: 'sec-support', label: '六、支持维护' },
   ];
 
   const cards = [
@@ -266,7 +267,7 @@ ${buildFeatureCardsHtml(cards)}
         </div>
 
         <h3 class="about-subhead">郡 / 州 / 府级边界（CHGIS）说明</h3>
-        <p>该图层不适用 GPL-3.0，仅用于本站非商业的历史地理科普展示，请勿从本仓库截取或再分发。如需郡州府边界数据，请至 CHGIS 官方渠道（Harvard Dataverse）按其条款获取（本地导出脚本默认不含该图层，仅在本地学术用途加 <code class="about-prose-code">--with-prefectures</code> 时导出）。引用格式：<em>CHGIS, Version: 6. © Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.</em> 数据溯源细节见 <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/data/atlas/README.md" target="_blank" rel="noopener noreferrer">data/atlas/README.md</a>。</p>
+        <p>依据 CHGIS 条款，非商业用途默认已获授权；该图层不适用 GPL-3.0，仅保留于本站作非商业历史地理科普展示。本层边界的处理方式为：按朝代阶段自 <strong>CHGIS V6</strong> 与 <strong>Robert M. Hartwell China Historical GIS</strong> 提取几何并剥离原始属性，将坐标简化至 0.01° 精度，再对照史籍与地形手工修绘。请勿从本仓库截取或再分发；如需郡州府边界数据，请至 CHGIS 官方渠道（Harvard Dataverse）按其条款获取（本地导出脚本默认不含该图层，仅在本地学术用途加 <code class="about-prose-code">--with-prefectures</code> 时导出）。引用格式：<em>CHGIS, Version: 6. © Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.</em> CHGIS 不保证覆盖所有朝代或地区的完整性；本衍生数据的质量控制以及任何错漏均由江山时序项目自行负责，不代表 CHGIS。数据溯源细节见 <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/data/atlas/README.md" target="_blank" rel="noopener noreferrer">data/atlas/README.md</a>。</p>
 
         <h3 class="about-subhead">转载、Fork 与镜像规范</h3>
         <ul class="about-prose-list">
@@ -284,6 +285,15 @@ ${buildFeatureCardsHtml(cards)}
           <li><strong>权利人联系：</strong>如果您是本仓库中某项内容的权利人且认为使用不当，请提 <a href="https://github.com/DeanChensj/jiangshan-map/issues" target="_blank" rel="noopener noreferrer">GitHub Issue</a> 或致信 <a href="mailto:deancsj@gmail.com">deancsj@gmail.com</a>，我们将及时回复并按需处理或移除。</li>
           <li><strong>创作手记：</strong>欢迎阅读 <a href="https://deanchen.me/history/atlas/2026/10/25/jiangshan-map-story.html" target="_blank" rel="noopener noreferrer">《从历史课本里的插图，到 GitHub 1k star：「江山时序」背后的故事》</a> 与 <a href="https://deanchen.me/about/" target="_blank" rel="noopener noreferrer">作者主页</a>。</li>
         </ul>
+      </section>
+
+      <section id="sec-support" class="section-card">
+        <h2>六、支持与维护</h2>
+        <p>「江山时序」永久免费、无广告、非商业开源，由作者利用业余时间持续维护与校勘。如果这幅历史地图对你的学习、教学或阅读有所帮助，欢迎随缘请喝杯茶，用于分担域名与服务器开销及支持长期更新（纯属自愿，无任何付费权益、会员墙或数据回报）。</p>
+        <div class="about-feature-links about-support-links">
+          <a href="https://deanchen.me/support/" target="_blank" rel="noopener" data-track="topic-support-page">前往作者支持页</a>
+          <a href="https://ko-fi.com/deanchensj" target="_blank" rel="noopener noreferrer" data-track="topic-support-kofi">通过 Ko-fi 支持</a>
+        </div>
       </section>`;
 
   return {
@@ -315,6 +325,7 @@ function buildEnContent({ mapBase }) {
     { id: 'sec-sharing', label: '3. Share & Embed' },
     { id: 'sec-disclaimer', label: '4. Data & Notices' },
     { id: 'sec-contact', label: '5. Contact' },
+    { id: 'sec-support', label: '6. Support' },
   ];
 
   const cards = [
@@ -544,7 +555,7 @@ ${buildFeatureCardsHtml(cards)}
         </div>
 
         <h3 class="about-subhead">Prefecture-Level Boundaries (CHGIS)</h3>
-        <p>This layer is excluded from GPL-3.0 and shown strictly for non-commercial educational display. Please do not republish it from this repository; obtain CHGIS directly from Harvard Dataverse under its terms (local GeoJSON exports omit it unless <code class="about-prose-code">--with-prefectures</code> is passed for private academic use). Citation: <em>CHGIS, Version: 6. © Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.</em> Provenance: <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/data/atlas/README.md" target="_blank" rel="noopener noreferrer">data/atlas/README.md</a>.</p>
+        <p>Non-commercial use of CHGIS data is authorized by default under CHGIS terms; this layer is excluded from GPL-3.0 and retained here strictly for non-commercial educational display. These boundaries were derived from <strong>CHGIS V6</strong> and the <strong>Robert M. Hartwell China Historical GIS</strong> by extracting period geometries with original attributes removed, simplifying coordinates to 0.01° precision, and hand-adjusting borders against historical texts and terrain. Please do not republish this layer from this repository; obtain CHGIS directly from Harvard Dataverse under its terms (local GeoJSON exports omit it unless <code class="about-prose-code">--with-prefectures</code> is passed for private academic use). Citation: <em>CHGIS, Version: 6. © Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.</em> CHGIS does not guarantee completeness for every period or region; quality control and any errors or omissions in these derived boundaries are the responsibility of Jiangshan Atlas, not CHGIS. Provenance: <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/data/atlas/README.md" target="_blank" rel="noopener noreferrer">data/atlas/README.md</a>.</p>
 
         <h3 class="about-subhead">Reuse, Forks &amp; Naming</h3>
         <ul class="about-prose-list">
@@ -562,6 +573,15 @@ ${buildFeatureCardsHtml(cards)}
           <li><strong>Rights holders:</strong> If you hold rights in any material here and believe it is used improperly, please <a href="https://github.com/DeanChensj/jiangshan-map/issues" target="_blank" rel="noopener noreferrer">open an issue</a> or email <a href="mailto:deancsj@gmail.com">deancsj@gmail.com</a> for prompt review or removal.</li>
           <li><strong>Story &amp; author:</strong> <a href="https://deanchen.me/history/atlas/2026/10/25/jiangshan-map-story.html" target="_blank" rel="noopener noreferrer">Making-of essay (ZH)</a> · <a href="https://deanchen.me/about/" target="_blank" rel="noopener noreferrer">deanchen.me/about</a>.</li>
         </ul>
+      </section>
+
+      <section id="sec-support" class="section-card">
+        <h2>6. Support &amp; Maintenance</h2>
+        <p>Jiangshan Atlas is free, ad-free, open-source, and non-commercial, maintained in the author's spare time. If this atlas helps with your reading, teaching, or research, you can voluntarily buy the author a cup of tea to help cover domain, hosting, and ongoing maintenance costs (entirely optional; no perks, paywalls, or paid data).</p>
+        <div class="about-feature-links about-support-links">
+          <a href="https://ko-fi.com/deanchensj" target="_blank" rel="noopener noreferrer" data-track="topic-support-kofi">Support on Ko-fi</a>
+          <a href="https://deanchen.me/support/" target="_blank" rel="noopener" data-track="topic-support-page">Author's Support Page</a>
+        </div>
       </section>`;
 
   return {
