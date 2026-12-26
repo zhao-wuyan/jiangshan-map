@@ -2649,6 +2649,8 @@
       this._syncStepNavTooltips();
       const inpYear = this._id('inp-year');
       if (inpYear) {
+        inpYear.setAttribute('min', String(this.minYear));
+        inpYear.setAttribute('max', String(this.maxYear));
         inpYear.setAttribute(
           'aria-label',
           this.locale === 'en' ? 'Enter year (negative for BCE)' : '输入年份（负数为公元前）'
@@ -2663,6 +2665,8 @@
       }
       const scrubberTrack = this._id('scrubber-track');
       if (scrubberTrack) {
+        scrubberTrack.setAttribute('aria-valuemin', String(this.minYear));
+        scrubberTrack.setAttribute('aria-valuemax', String(this.maxYear));
         scrubberTrack.setAttribute(
           'aria-label',
           this.locale === 'en' ? 'Year slider' : '年份滑块'
@@ -6337,11 +6341,11 @@
       if (!raw) return raw;
       let s = raw.trim();
       s = s.replace(
-        /^(?:(?:c\.\s*)?(?:前\s*)?\d+\s*(?:BCE|CE|AD)?\s*(?:[—–\-]\s*(?:(?:前\s*)?\d+|今|Present))?\s*(?:BCE|CE|AD|年)?)\s*[·：:\-—–]\s*/i,
+        /^(?:(?:c\.\s*)?(?:(?:公元前|前|公元)\s*)?\d+\s*(?:BCE|CE|AD)?\s*(?:[—–\-]\s*(?:(?:(?:公元前|前|公元)\s*)?\d+|今|Present))?\s*(?:BCE|CE|AD|年)?)\s*[·：:\-—–]\s*/i,
         ''
       );
       s = s.replace(
-        /\s*（\s*(?:前\s*)?\d+(?:\s*[—–\-]\s*(?:(?:前\s*)?\d+|今))?\s*年?\s*[·：:]\s*([^）]+)）\s*$/,
+        /\s*（\s*(?:(?:公元前|前|公元)\s*)?\d+(?:\s*[—–\-]\s*(?:(?:(?:公元前|前|公元)\s*)?\d+|今))?\s*年?\s*[·：:]\s*([^）]+)）\s*$/,
         ' · $1'
       );
       s = s.replace(
@@ -6349,7 +6353,7 @@
         ' · $1'
       );
       s = s.replace(
-        /\s*（\s*(?:前\s*)?\d+(?:\s*[—–\-]\s*(?:(?:前\s*)?\d+|今))?\s*年?\s*）\s*$/,
+        /\s*（\s*(?:(?:公元前|前|公元)\s*)?\d+(?:\s*[—–\-]\s*(?:(?:(?:公元前|前|公元)\s*)?\d+|今))?\s*年?\s*）\s*$/,
         ''
       );
       s = s.replace(
@@ -11870,6 +11874,7 @@
         }
         this.stopAutoplay();
         this.jumpToYear(parsed);
+        e.target.value = String(this.year === 0 ? 1 : this.year);
       });
       const stepPrevBtn = this._id('act-step-prev');
       if (stepPrevBtn) {
@@ -12008,6 +12013,7 @@
               if (Number.isFinite(parsed)) {
                 this.stopAutoplay();
                 this.jumpToYear(parsed);
+                e.target.value = String(this.year === 0 ? 1 : this.year);
               } else {
                 e.target.value = String(this.year);
               }
