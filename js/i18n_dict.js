@@ -85,7 +85,7 @@ window.EN_LOCALE = {
     "zhanguo": {
       "name": "Warring States",
       "short": "Warring States",
-      "capital": "Xianyang (Qin) · Luoyang (Zhou) · Seven Capitals",
+      "capital": "Luoyang (Zhou) · Yongcheng→Yueyang→Xianyang (Qin) · Seven Capitals",
       "desc": "Beginning in 403 BCE when King Weilie of Zhou recognized Han, Zhao, and Wei as feudal lords (the opening year of Sima Guang’s Zizhi Tongjian), the Seven Warring States (Qin, Chu, Qi, Yan, Zhao, Wei, Han) vied for supremacy alongside older states such as Lu, Yue, Ba-Shu, and Zhongshan. Strengthened by Shang Yang’s reforms and the conquest of Ba-Shu, King Zheng of Qin annexed all six rival states between 230 and 221 BCE."
     },
     "qin": {
@@ -109,7 +109,7 @@ window.EN_LOCALE = {
     "sanguo": {
       "name": "Three Kingdoms",
       "short": "3K",
-      "capital": "Luoyang / Chengdu / Jianye",
+      "capital": "Luoyang (Wei) · Chengdu (Shu 221) · Wuchang→Jianye (Wu 229)",
       "desc": "Forged after the Battle of Red Cliffs, a tripartite balance formed among Cao Wei across the Central Plains, northwest, and Western Regions, Shu Han in Sichuan and Nanzhong (launching Zhuge Liang’s Northern Expeditions), and Eastern Wu along the Yangtze and Lingnan. Wei conquered Shu in 263, Sima Yan founded Western Jin in 265, and Jin conquered Wu in 280."
     },
     "xijin": {
@@ -217,7 +217,7 @@ window.EN_LOCALE = {
       "Gaixia & Chang'an"
     ],
     "xihan:-195": [
-      "Emperor Gaozu purges non-Liu kings and swears the White Horse Oath; Empress Lü takes control",
+      "After 196 BCE purges of Han Xin & Peng Yue, Gaozu defeats Ying Bu and dies; Empress Lü rules",
       "Chang'an"
     ],
     "xihan:-154": [
@@ -309,7 +309,7 @@ window.EN_LOCALE = {
       "Chang'an"
     ],
     "donghan:195": [
-      "Sun Ce crosses the Yangtze into Jiangdong; Emperor Xian flees east to Luoyang",
+      "Sun Ce crosses into Jiangdong (195–199); Emperor Xian flees east from Chang'an to Luoyang",
       "Qu'a & Luoyang"
     ],
     "donghan:198": [
@@ -345,7 +345,7 @@ window.EN_LOCALE = {
       "Chengdu"
     ],
     "xijin:280": [
-      "Sun Hao yields at Jianye as Western Jin reunifies China, launching the Taikang reforms",
+      "Sun Hao yields as Western Jin reunifies China, enacting land and demobilization reforms",
       "Jianye"
     ],
     "xijin:289": [
@@ -357,7 +357,7 @@ window.EN_LOCALE = {
       "Luoyang"
     ],
     "xijin:299": [
-      "Qi Wannian's revolt is put down after two years; Jiang Tong warns of frontier settlement perils",
+      "Qi Wannian's revolt (from 296) ends; Jiang Tong warns against frontier resettlement",
       "Chang'an · Guanzhong"
     ],
     "xijin:300": [
@@ -493,7 +493,7 @@ window.EN_LOCALE = {
       "Mt. Mamao · Zhangzi"
     ],
     "dongjin:395": [
-      "Battle of Canhe Slope: Northern Wei crushes the Later Yan army",
+      "Battle of Canhe Slope: Northern Wei crushes Later Yan, taking Hebei in 396–397",
       "Canhe Slope (Datong)"
     ],
     "dongjin:397": [
@@ -509,12 +509,12 @@ window.EN_LOCALE = {
       "Guanggu · Kuaiji"
     ],
     "dongjin:404": [
-      "Liu Yu rises at Jingkou against usurper Huan Xuan to restore Jin; Qiao Shu forms in 405",
+      "Liu Yu topples Huan Xuan (who usurped Jin in late 403) to restore Jin; Qiao Shu rises 405",
       "Jingkou · Jiankang · Chengdu"
     ],
     "dongjin:407": [
       "Helian Bobo founds Hu Xia; Feng Ba overthrows Later Yan ruler Murong Xi to found Northern Yan",
-      "Tongwancheng · Longcheng"
+      "Shuofang · Longcheng"
     ],
     "dongjin:410": [
       "Liu Yu’s northern expedition captures Guanggu and destroys Southern Yan",
@@ -793,7 +793,7 @@ window.EN_LOCALE = {
       "Xiangyang"
     ],
     "nansong:1275": [
-      "Marco Polo accompanies the Yuan court to the winter capital Dadu, beginning 17 years in China",
+      "Marco Polo meets Kublai Khan at Shangdu, beginning roughly 17 years in Yuan China",
       "Dadu"
     ],
     "nansong:1276": [
@@ -1117,7 +1117,7 @@ window.EN_LOCALE = {
       "Luoyang"
     ],
     "sanguo:255": [
-      "After Sima Yi dies, Sima Shi crushes Guanqiu Jian at Shouchun; Jiang Wei wins at Taoxi",
+      "Sima Shi quells Guanqiu Jian at Shouchun and dies (Sima Zhao leads); Jiang Wei wins at Taoxi",
       "Shouchun & Didao"
     ],
     "sanguo:264": [
@@ -1401,7 +1401,7 @@ window.EN_LOCALE = {
       "Lhasa"
     ],
     "qing:1722": [
-      "Kangxi dies; Yongzheng Emperor ascends, launching tax and southwest reforms",
+      "Kangxi dies; Yongzheng ascends, later enacting tax and southwest governance reforms",
       "Beijing"
     ],
     "qing:1735": [
@@ -1409,7 +1409,7 @@ window.EN_LOCALE = {
       "Beijing"
     ],
     "qing:1750": [
-      "Qing quells Gyurme Namgyal's revolt; Ambans and the Dalai Lama jointly govern Tibet",
+      "Qing quells Gyurme Namgyal; in 1751 the Kashag forms under joint Amban–Dalai Lama rule",
       "Lhasa"
     ],
     "qing:1771": [
@@ -1417,7 +1417,7 @@ window.EN_LOCALE = {
       "Ili · Chengde"
     ],
     "qing:1792": [
-      "Fuk'anggan repels Gorkhas; 29-Article Ordinance and Golden Urn instituted",
+      "Fuk'anggan repels the Gorkhas; in 1793 the 29-Article Ordinance and Golden Urn are instituted",
       "Lhasa"
     ],
     "qing:1796": [
@@ -1437,7 +1437,7 @@ window.EN_LOCALE = {
       "Aigun (Heihe)"
     ],
     "qing:1876": [
-      "Zuo Zongtang reconquers Xinjiang from Yaqub Beg (Xinjiang Province in 1884)",
+      "Zuo Zongtang retakes northern Xinjiang (1876) and the south (1877–1878); province 1884",
       "Dihua (Ürümqi)"
     ],
     "qing:1895": [
@@ -1861,7 +1861,7 @@ window.EN_LOCALE = {
       "Dabie Mountains"
     ],
     "xihan:-91": [
-      "Witchcraft Crisis: Jiang Chong frames Prince Liu Ju to suicide; Sima Qian finishes the Shiji",
+      "Witchcraft Crisis: Prince Liu Ju dies at Huxian; Sima Qian finishes the Shiji around 91 BCE",
       "Huxian · Chang'an"
     ],
     "xihan:-74": [
@@ -2049,7 +2049,7 @@ window.EN_LOCALE = {
       "Canton (Guangzhou)"
     ],
     "qing:1787": [
-      "Fuk'anggan suppresses Lin Shuangwen in Taiwan; Qianlong renames Zhuluo to Jiayi",
+      "Fuk'anggan relieves Zhuluo (renamed Jiayi); Lin Shuangwen's revolt ends in 1788",
       "Jiayi (Zhuluo)"
     ],
     "qing:1791": [
@@ -2069,7 +2069,7 @@ window.EN_LOCALE = {
       "Jiangning (Nanjing)"
     ],
     "qing:1865": [
-      "Zeng Guofan and Li Hongzhang found the Jiangnan Arsenal as Self-Strengthening takes off",
+      "Zeng Guofan and Li Hongzhang found the Jiangnan Arsenal as Self-Strengthening expands",
       "Shanghai"
     ],
     "xihan:-110": [
@@ -2125,7 +2125,7 @@ window.EN_LOCALE = {
       "Longzhong (Xiangyang)"
     ],
     "donghan:211": [
-      "Battle of Tong Pass: Cao Cao defeats Ma Chao and Han Sui to pacify Guanzhong",
+      "Battle of Tong Pass: Cao Cao defeats Ma Chao and Han Sui in Guanzhong (Longyou in 214)",
       "Tong Pass"
     ],
     "sanguo:223": [
@@ -2169,7 +2169,7 @@ window.EN_LOCALE = {
       "Ningyuan"
     ],
     "qing:1669": [
-      "After Shunzhi dies leaving four regents, young Kangxi arrests Oboi to end regency and take rule",
+      "Young Kangxi arrests Oboi, ending the four-regent system set up after Shunzhi’s death in 1661",
       "Beijing"
     ],
     "qing:1662": [
@@ -2449,7 +2449,7 @@ window.EN_LOCALE = {
       "Chang'an"
     ],
     "donghan:27": [
-      "Feng Yi routs Red Eyebrows at Xiaodi, taking Chang’an; Wu Han slays Liu Yong in Liang",
+      "Feng Yi routs Red Eyebrows at Xiaodi, taking Chang’an; Wu Han takes Suiyang, Liu Yong slain",
       "Xiaodi (Luoning)"
     ],
     "donghan:29": [
@@ -3357,6 +3357,7 @@ window.EN_LOCALE = {
     "金南京，1214—1233年金宣宗、哀宗南迁主都": "Southern Capital of Jin; primary imperial seat from 1214 to 1233 under Emperors Xuanzong and Aizong",
     "金上京": "Early Supreme Capital of Jin",
     "金初都城（上京会宁府），1153年海陵王迁都中都": "Early Supreme Capital of Jin (Huining Fu); capital moved to Zhongdu in 1153",
+    "1220 年成吉思汗定营，1235 年窝阔台筑城为大蒙古国都城": "Encamped by Genghis Khan (1220); walled as Mongol capital by Ögedei (1235)",
     "蒙古帝国都城": "Capital of the Mongol Empire",
     "元都，今北京城格局由此奠定": "Yuan capital; laid out the axis of modern Beijing",
     "元夏都": "Summer capital of Yuan (Xanadu)",
@@ -3380,8 +3381,10 @@ window.EN_LOCALE = {
     "十三行，一口通商": "Home of the Thirteen Factories under the Canton System",
     "1911 年武昌起义": "Site of the 1911 Wuchang Uprising",
     "伊犁将军驻地（1762 年设）": "Seat of the General of Ili (est. 1762)",
+    "1720 年清军驱准入藏，1727 年始设驻藏大臣": "Qing forces drove Dzungars from Tibet (1720); Ambans first stationed (1727)",
     "1727 年设驻藏大臣": "Seat of the Qing Imperial Resident in Tibet (from 1727)",
     "库伦办事大臣": "Seat of the Imperial Resident at Urga",
+    "1683 年施琅平台，次年设台湾府隶福建，1887 年台湾建省分治改称台南府；1895 年割让日本": "Pacified by Shi Lang (1683); Taiwan Prefecture founded under Fujian (1684), renamed Tainan Fu (1887), ceded to Japan (1895)",
     "1683 年施琅平台后设府，1887 年台湾建省分治改称台南府；1895 年割让日本": "Prefecture founded after Shi Lang pacified Taiwan in 1683, renamed Tainan Prefecture upon 1887 provincial reorganization; ceded to Japan in 1895",
     "郑成功驱逐荷兰人后据台": "Held by Koxinga after expelling the Dutch",
     "1858 年《瑷珲条约》": "Site of the 1858 Treaty of Aigun",
@@ -4433,7 +4436,7 @@ window.EN_LOCALE = {
     "609 — 616 · 隋炀帝西巡开边：破吐谷浑，置西海、河源、鄯善、且末四郡": "609–616 · Emperor Yang Defeats Tuyuhun & Establishes Four Western Commanderies",
     "657 — 662 · 苏定方灭西突厥：置昆陵、濛池都护府，羁縻威势西及咸海": "657–662 · Conquest of Western Tujue; Kunling & Mengchi Protectorates Extend Tang Sway Toward the Aral Sea",
     "663 — 668 · 吐蕃并吞吐谷浑：禄东赞攻灭吐谷浑，诺曷钵率残部内附凉州，青海高原入吐蕃": "663–668 · Tubo Annexes Tuyuhun; Nuohebo Retreats to Liangzhou & Qinghai Enters Tubo",
-    "668 — 670 · 李勣灭高句丽：于平壤置安东都护府，盛唐六大都护府极盛疆域": "668–670 · Conquest of Goguryeo; Andong Protectorate at Pyongyang (Tang Zenith)",
+    "668 — 670 · 李勣灭高句丽：于平壤置安东都护府，总章年间疆域达唐代极盛": "668–670 · Conquest of Goguryeo; Andong Protectorate at Pyongyang (Tang Zenith)",
     "670 — 676 · 吐蕃陷安西四镇：大非川兵败，唐罢龟兹、于阗、焉耆、疏勒四镇，安西都护府退治西州": "670–676 · Tibet Takes the Four Garrisons: After Dafeichuan, Tang Gives Up Kucha, Khotan, Karashahr and Kashgar; Anxi Falls Back to Xizhou",
     "790 — 840 · 河西与西域失陷：沙州、北庭相继陷落，陇右河西尽入吐蕃": "790–840 · Fall of Dunhuang & Beiting; Hexi and Tarim Under Tibetan Control",
     "840 — 848 · 回鹘汗国崩溃：黠戛斯破回鹘牙帐据漠北，回鹘诸部西迁南下，唐会昌年间破乌介可汗": "840–848 · Collapse of the Uyghur Khaganate: the Yenisei Kyrgyz Sack Its Capital and Hold the Steppe; Uyghur Groups Move West and South",
@@ -4450,6 +4453,7 @@ window.EN_LOCALE = {
     "978 — 979 · 吴越纳土：钱俶与陈洪进纳土归宋，唯余河东北汉": "978–979 · Wuyue & Qingyuan Peacefully Submit to Song",
     "979 — 1038 · 宋辽并立：宋太宗灭北汉结束五代十国，澶渊之盟定宋辽边界": "979–1038 · Song Conquers Northern Han; Song–Liao Standoff & Chanyuan Treaty",
     "1115 — 1125 · 女真崛起：完颜阿骨打建金，攻克辽上京、东京与辽东": "1115–1125 · Rise of Jurchen Jin: Aguda Conquers Eastern Half of Liao",
+    "1125 — 1127 · 金灭辽：金军尽占北方，耶律大石率部西迁（1132 建西辽）": "1125–1127 · Jin Conquers Liao; Yelü Dashi Marches West (Western Liao Founded 1132)",
     "1125 — 1127 · 金灭辽：金军尽占北方，耶律大石西迁建西辽": "1125–1127 · Jin Conquers Liao; Yelü Dashi Founds Western Liao (Qara Khitai)",
     "1206 — 1215 · 大蒙古国崛起：铁木真统一漠北诸部称成吉思汗": "1206–1215 · Genghis Khan Unifies the Steppe and Establishes the Mongol Empire",
     "1215 — 1227 · 蒙古吞并金国北方：1215 攻陷金中都，金迁都汴京，黄河以北与辽东入蒙古；1218 灭西辽": "1215–1227 · Mongols Capture Jin Capital Zhongdu & Annex Northern Half of Jin; Conquest of Qara Khitai",
@@ -4461,8 +4465,10 @@ window.EN_LOCALE = {
     "1271 — 1276 · 忽必烈建国号大元：大蒙古国改称元，襄阳陷落后元军渡江逼近临安": "1271–1276 · Kublai Proclaims the Great Yuan Dynasty; Fall of Xiangyang & Advance on Lin’an",
     "1276 — 1279 · 临安陷落与闽广行朝：元军入临安，宋室退保福州、广州至崖山": "1276–1279 · Fall of Lin'an; Southern Song Loyalists Hold Out in Fujian & Guangdong",
     "1681 — 1683 · 平定三藩：西南全境入清，施琅攻台前夕": "1681–1683 · Three Feudatories Pacified; Tungning Kingdom on Taiwan",
+    "1683 — 1691 · 施琅收台湾与尼布楚条约：1684 年置台湾府，1689 年划定中俄东段边界": "1683–1691 · Taiwan Incorporated (1684 Pref.) & Treaty of Nerchinsk (1689)",
     "1683 — 1691 · 施琅收台湾与尼布楚条约：置台湾府，划定中俄东段边界": "1683–1691 · Taiwan Incorporated into Qing; Treaty of Nerchinsk (1689)",
     "1691 — 1720 · 多伦会盟定漠北：喀尔喀蒙古正式内附纳入清朝版图": "1691–1720 · Dolon Nor Assembly: Outer (Khalkha) Mongolia Joins the Qing Empire",
+    "1720 — 1755 · 驱准入藏与平定青海：1720 清军入藏，1724 设西宁办事大臣，1727 始设驻藏大臣": "1720–1755 · Qing Enters Tibet (1720), Sets Xining Resident (1724) & First Ambans (1727)",
     "1720 — 1755 · 驱准入藏与平定青海：设驻藏大臣、西宁办事大臣，《恰克图条约》": "1720–1755 · Qing Pacifies Qinghai, Installs Ambans in Lhasa & Signs Treaty of Kyakhta",
     "1755 — 1759 · 平定准噶尔：清军定伊犁收天山北路，大小和卓据南疆回部": "1755–1759 · Conquest of Dzungaria: Qing Takes Ili & Northern Xinjiang; Khojas Hold Altishahr",
     "1759 — 1796 · 乾隆极盛疆域：平定准噶尔与回部，设伊犁将军统辖天山南北": "1759–1796 · Qianlong Zenith: Conquest of Dzungaria & Tarim, Ili Generalship Established",
@@ -5176,8 +5182,8 @@ window.EN_LOCALE = {
     "204—207 年 · 曹操破邺城与统一北方": "204–207 CE · Capture of Ye & Cao Cao Unifies the North",
     "204 年曹操引漳水围破邺城、领冀州牧，继而平定青、幽、并三州及乌桓，基本统一北方；南方刘表据荆州、刘璋据益州、孙权统事江东。": "In 204 Cao Cao besieged and captured Ye to become Governor of Jizhou, then pacified Qingzhou, Youzhou, Bingzhou, and the Wuhuan to unify northern China, while Liu Biao held Jingzhou, Liu Zhang held Yizhou, and Sun Quan ruled Jiangdong.",
     "208—210 年 · 赤壁之战：孙刘破曹与刘备据荆州": "208–210 CE · Battle of Red Cliffs: Sun–Liu Alliance & Liu Bei in Jingzhou",
-    "211—213 年 · 潼关之战曹操平定关陇": "211–213 CE · Battle of Tong Pass: Cao Cao Secures Guanzhong & Longyou",
-    "211 年曹操于潼关大破马超、韩遂联军，收服关中与凉州；孙权遣步骘南下交州，士燮归附，刘备入蜀与刘璋决裂。": "In 211 Cao Cao routed the coalition of Ma Chao and Han Sui at Tong Pass to secure Guanzhong and Liangzhou; Sun Quan sent Bu Zhi south to Jiaozhou where Shi Xie submitted, while Liu Bei broke with Liu Zhang in Sichuan.",
+    "211—213 年 · 潼关之战曹操平定关中": "211–213 CE · Battle of Tong Pass: Cao Cao Secures Guanzhong",
+    "211 年曹操于潼关大破马超、韩遂联军，收服关中（陇右至 214 年底定）；孙权遣步骘南下交州，士燮归附，刘备入蜀与刘璋决裂。": "In 211 Cao Cao routed the coalition of Ma Chao and Han Sui at Tong Pass to secure Guanzhong (Longyou followed in 214); Sun Quan sent Bu Zhi south to Jiaozhou where Shi Xie submitted, while Liu Bei broke with Liu Zhang in Sichuan.",
     "208 年曹操南下荆州，孙权、刘备联军于赤壁大破曹军；战后刘备收江南荆州四郡并向孙权“借荆州”（南郡），据有荆州，此时巴蜀益州仍由刘璋割据，直至 214 年刘备入成都。": "In 208 the allied forces of Sun Quan and Liu Bei defeated Cao Cao at the Battle of Red Cliffs; Liu Bei secured southern Jingzhou and Nanjun to hold Jingzhou, while Yizhou (Sichuan) remained under Liu Zhang until 214.",
     "214 年 · 刘备入成都，跨有荆、益二州": "214 CE · Liu Bei Takes Chengdu, Spanning Jingzhou and Yizhou",
     "215—218 年 · 曹操平汉中与孙刘湘水划界": "215–218 CE · Cao Cao Takes Hanzhong & Sun–Liu Xiang River Partition",
@@ -5205,7 +5211,7 @@ window.EN_LOCALE = {
     "196 年汉献帝东归洛阳，曹操迎天子迁都许昌，“奉天子以令不臣”，据有河南、兖、豫、徐州；北方袁绍灭公孙瓒尽统冀、青、幽、并四州，与曹操隔黄河对峙；凉州及关西由马腾、韩遂等割据，江东孙策渡江平定吴会六郡。": "In 196 Cao Cao escorted Emperor Xian to Xuchang, holding Henan, Yanzhou, Yuzhou, and Xuzhou in the imperial name; north of the Yellow River, Yuan Shao eliminated Gongsun Zan to unite the four provinces of Jizhou, Qingzhou, Youzhou, and Bingzhou; Ma Teng and Han Sui held Liangzhou and Guanxi, while Sun Ce conquered Jiangdong.",
     "196 年汉献帝东归洛阳，曹操迎天子迁都许昌，“奉天子以令不臣”，据有河南及兖、豫二州；吕布袭夺徐州，袁术据淮南并于 197 年在寿春称帝；北方袁绍渐并河北，凉州及关西由马腾、韩遂等割据，江东孙策渡江平定吴会。": "In 196 Emperor Xian returned east to Luoyang and Cao Cao moved him to Xuchang, holding Henan with Yan and Yu provinces. Lü Bu seized Xu Province, and Yuan Shu held Huainan, declaring himself emperor at Shouchun in 197. Yuan Shao was absorbing Hebei, Ma Teng and Han Sui held Liangzhou and Guanxi, and Sun Ce crossed the Yangtze to take Wu and Kuaiji.",
     "交趾（二征起兵）": "Jiaozhi (Trung Sisters Rebellion)",
-    "36 — 42 · 光武平蜀后：卢芳降附与交趾二征起兵（40—42）": "36–42 CE · Post-Shu Unification: Lu Fang Surrenders & Jiaozhi Rebellion Breaks Out (40–42)",
+    "36 — 42 · 光武平蜀后：卢芳归降（40）与交趾二征起兵（40—42）": "36–42 CE · Post-Shu Unification: Lu Fang Surrenders (40) & Jiaozhi Rebellion Breaks Out (40–42)",
     "43 — 48 · 马援南征交趾：平定二征之乱，立铜柱定东汉极南疆界": "43–48 CE · Ma Yuan Pacifies Jiaozhi: Bronze Pillars Mark the Southernmost Han Frontier",
     "220 — 221 · 曹丕代汉称帝：曹魏受禅建立，刘备据益州、孙权据荆扬，辽东公孙氏割据": "220–221 CE · Cao Pi Founds Cao Wei: Wei replaces Han while Liu Bei holds Yizhou, Sun Quan holds Jing-Yang, and Gongsun holds Liaodong",
     "221 — 228 · 蜀汉建国与曹魏复通西域：刘备成都称帝，曹魏平河西并于222年置戊己校尉与西域长史，孙权据荆扬称吴王": "221–228 CE · Shu Han Founded & Cao Wei Reopens Western Regions: Liu Bei Crowned in Chengdu; Cao Wei Pacifies Hexi & Restores Chief Clerkship in 222",
@@ -6441,7 +6447,7 @@ window.EN_LOCALE = {
     "益州及蜀郡治所，汉末刘焉、刘璋父子割据于此": "Seat of Yizhou Province and Shu Commandery, held by Liu Yan and Liu Zhang in the late Han",
     "建安中荆州牧刘表移治于此，诸葛亮躬耕隆中": "Provincial seat of Jingzhou under Liu Biao and site of Zhuge Liang's Longzhong retreat",
     "河西丝路咽喉，东汉西域经营后方基地": "Throat of the Hexi Silk Road and rear base for Eastern Han expeditions into the Western Regions",
-    "南海郡及交州刺史部治所，岭南海上贸易枢纽": "Seat of Nanhai Commandery and Jiaozhou, maritime trade hub of Lingnan",
+    "南海郡治（203年后属交州），岭南海上贸易枢纽": "Seat of Nanhai Commandery (in Jiaozhou from 203 CE), maritime trade hub of Lingnan",
     "曹魏五都之一，汉献帝建安故都": "One of the Five Capitals of Cao Wei and former imperial seat of Emperor Xian",
     "曹魏关中都督驻地，抵御蜀汉北伐核心重镇": "Headquarters of the Cao Wei Commander of Guanzhong defending against Shu-Han northern expeditions",
     "荆州南郡治所，吕蒙白衣渡江夺城、陆逊火烧连营重镇": "Seat of Nan Commandery on the middle Yangtze, contested by Guan Yu, Lü Meng, and Lu Xun",
@@ -6462,7 +6468,7 @@ window.EN_LOCALE = {
     "蜀郡治所，隋文帝子蜀王杨秀镇守经营西南中枢": "Seat of Shu Commandery and administrative hub of the southwest under the Sui",
     "南海郡治，隋平陈后岭南钦服之海贸首府": "Seat of Nanhai Commandery and southern maritime metropolis pacified under Emperor Wen of Sui",
     "敦煌郡治，裴矩于河西掌西域通商互市咽喉": "Seat of Dunhuang Commandery, western gateway for Sui diplomacy and Silk Road trade",
-    "剑南道及成都府治所，安史之乱唐玄宗入蜀升为南京，号“扬一益二”": "Seat of Jiannan Circuit and Chengdu Prefecture, elevated to Southern Capital and famed alongside Yangzhou",
+    "剑南道及成都府治所；安史之乱玄宗、黄巢之乱僖宗皆幸蜀驻跸，号“扬一益二”": "Seat of Jiannan Circuit and Chengdu Prefecture; refuge court of Emperors Xuanzong and Xizong, famed alongside Yangzhou",
     "显庆三年移安西大都护府治龟兹，统辖碎叶、疏勒、于阗、龟兹四镇": "Seat of the Grand Protectorate of Anxi from 658 CE, governing the Four Garrisons of the Western Regions",
     "长安二年置北庭都护府于庭州，统领天山北路与瀚海军": "Seat of the Beiting Protectorate established in 702 CE to command the northern Tianshan frontier",
     "北宋四京之西京河南府，司马光于此退居独乐园纂成《资治通鉴》": "Western Capital Henan Prefecture, where Sima Guang completed the Zizhi Tongjian",
@@ -7324,7 +7330,7 @@ window.EN_LOCALE = {
     "棘城": "Jicheng",
     "锦州·义县": "Jinzhou · Yixian",
     "慕容部大棘城，337年慕容皝于此称燕王建前燕，342年迁都龙城": "Murong stronghold of Dajicheng where Murong Huang proclaimed Prince of Yan in 337 CE before moving the capital to Longcheng in 342 CE",
-    "317 — 319 · 东晋初立与汉赵、成汉、前凉、代、前燕并立：司马睿建晋于建康，北方汉赵尚未分裂": "317–319 · Founding of Eastern Jin: Sima Rui at Jiankang alongside Han-Zhao, Cheng-Han, Former Liang, Dai & Murong Yan before the Two Zhaos split",
+    "317 — 319 · 东晋初立与汉赵、成汉、前凉、代、慕容鲜卑并立：司马睿建晋于建康，北方汉赵尚未分裂": "317–319 · Founding of Eastern Jin: Sima Rui at Jiankang alongside Han-Zhao, Cheng-Han, Former Liang, Dai & Murong Xianbei before the Two Zhaos split",
     "长安 · 襄国": "Chang'an · Xiangguo",
     "邺城 · 棘城": "Ye · Jicheng",
     "乐都 · 张掖": "Ledu · Zhangye",
@@ -7346,7 +7352,7 @@ window.EN_LOCALE = {
     "398 — 399 · 北魏迁都平城称帝：拓跋珪入据中原迁都平城，后燕截为南北两部，河西南凉、北凉并立": "398–399 · Northern Wei Moves Capital to Pingcheng: Later Yan Split in Two Alongside Southern & Northern Liang",
     "399 — 404 · 慕容德据广固建南燕：南燕割据青齐兖，与北魏、后秦、西秦、南凉、北凉、后燕并立": "399–404 · Murong De Founds Southern Yan at Guanggu Alongside Northern Wei, Later Qin, Western Qin, Southern/Northern Liang & Later Yan",
     "404 — 407 · 刘裕平桓玄与谯纵建谯蜀：刘裕起兵复晋，谯纵据巴蜀建谯蜀": "404–407 · Liu Yu Restores Jin & Qiao Zong Founds Qiao Shu in Ba-Shu",
-    "407 — 410 · 赫连勃勃建胡夏、冯跋建北燕：胡夏据朔方、北燕代后燕，与北魏、后秦、西秦、南燕、南凉、北凉、谯蜀并立": "407–410 · Helian Bobo Founds Hu Xia & Feng Ba Founds Northern Yan Alongside Northern Wei, Later/Western Qin, Southern Yan, Southern/Northern Liang & Qiao Shu",
+    "407 — 410 · 赫连勃勃建胡夏、高云（409冯跋）建北燕：胡夏据朔方、北燕代后燕，与北魏、后秦、西秦、南燕、南凉、北凉、谯蜀并立": "407–410 · Helian Bobo Founds Hu Xia & Gao Yun (Feng Ba, 409) Founds Northern Yan Alongside Northern Wei, Later/Western Qin, Southern Yan, Southern/Northern Liang & Qiao Shu",
     "410 — 413 · 刘裕北伐灭南燕：攻克广固收复山东青齐，巴蜀谯蜀尚存": "410–413 · Liu Yu Conquers Southern Yan: Eastern Jin Recovers Shandong While Qiao Shu Holds Ba-Shu",
     "413 — 417 · 朱龄石平谯蜀收复巴蜀：东晋尽复四川，北方北魏、后秦、西秦、胡夏、北燕、北凉并立": "413–417 · Zhu Lingshi Conquers Qiao Shu: Eastern Jin Recovers Sichuan Alongside Northern Wei, Later/Western Qin, Hu Xia, Northern Yan & Northern Liang",
     "统万城 · 洛阳": "Tongwancheng · Luoyang",
@@ -7536,9 +7542,74 @@ window.EN_LOCALE = {
     "特别区": "Special Region",
     "都督区": "Area Command",
     "郡区": "Commandery Zone",
+    "州区": "Prefecture Zone",
+    "岭南百越": "Lingnan Baiyue",
+    "闽越诸部": "Minyue Tribes",
+    "南海（赵佗）": "Nanhai (Zhao Tuo)",
+    "古朝鲜（前194卫氏）": "Gojoseon (Wiman from 194 BCE)",
+    "交趾刺史部": "Jiaozhi Inspectorate",
+    "慕容鲜卑": "Murong Xianbei",
+    "西凉（400立）": "Western Liang (from 400)",
+    "关中诸州": "Guanzhong Prefectures",
+    "陇右诸州": "Longyou Prefectures",
+    "河东诸州": "Hedong Prefectures",
+    "河北诸州": "Hebei Prefectures",
+    "河南诸州": "Henan Prefectures",
+    "海岱诸州": "Haidai Prefectures",
+    "淮海诸州": "Huaihai Prefectures",
+    "江表诸州": "Jiangbiao Prefectures",
+    "荆襄诸州": "Jingxiang Prefectures",
+    "梁益诸州": "Liangyi Prefectures",
+    "岭南诸州": "Lingnan Prefectures",
+    "辽东诸州": "Liaodong Prefectures",
+    "李渊（唐王）": "Li Yuan (King of Tang)",
+    "漠北铁勒（647置燕然）": "Mobei Tiele (Yanran in 647)",
+    "瀚海·安北都护府（669）": "Hanhai / Anbei Protectorate (669)",
+    "河西回鹘部": "Hexi Uyghur Tribes",
+    "仇池": "Chouchi",
+    "陇南·西和": "Xihe, Longnan",
+    "氐族杨氏后仇池国都邑（385—442）": "Capital of Later Chouchi under the Di Yang clan (385–442)",
+    "氐族杨氏后仇池国都邑，442年为北魏攻克": "Capital of Later Chouchi under the Di Yang clan, captured by Northern Wei in 442",
     "政区": "Administrative Region",
     "城": "City",
     "属国": "Dependent State",
-    "部": "Tribal Division"
+    "部": "Tribal Division",
+    "清海军": "Qinghai Circuit (Lingnan)",
+    "幽燕": "Youyan",
+    "关西": "Guanxi",
+    "河东": "Hedong",
+    "耶律大石": "Yelü Dashi",
+    "燕京·中都路": "Yanjing / Zhongdu Circuit",
+    "和林宣慰司": "Karakorum Pacification Comm.",
+    "河西": "Hexi",
+    "江淮行省": "Jianghuai Branch Secretariat",
+    "荆湖行省": "Jinghu Branch Secretariat",
+    "张士诚": "Zhang Shicheng",
+    "天完 · 陈汉": "Tianwan / Chen Han",
+    "朱元璋": "Zhu Yuanzhang",
+    "明玉珍": "Ming Yuzhen",
+    "东吴（张士诚）": "Eastern Wu (Zhang Shicheng)",
+    "贵州宣慰司": "Guizhou Pacification Comm.",
+    "贵州都司": "Guizhou Regional Military Comm.",
+    "李自成": "Li Zicheng",
+    "江南东": "Jiangnan East",
+    "江南西": "Jiangnan West",
+    "陇右": "Longyou",
+    "湖广北": "Huguang North",
+    "湖广南": "Huguang South",
+    "索伦部": "Solon Tribes",
+    "开封 · 洛阳（后唐）": "Kaifeng · Luoyang (Later Tang)",
+    "东都开封府": "Dongdu (Kaifeng Fu)",
+    "应天府 → 顺天府（1421）": "Yingtian → Shuntian (1421)",
+    "1643 — 1644 · 李自成破潼关入秦与张献忠据湖广：李自成据秦豫（1644 建大顺）、大西据湘鄂": "1643–1644 · Li Zicheng Takes Shaanxi & Henan (Shun Founded 1644); Zhang Xianzhong Holds Huguang",
+    "蒙古成吉思汗": "Genghis Khan",
+    "蒙古拖雷监国": "Tolui (regent)",
+    "蒙古窝阔台汗": "Ögedei Khan",
+    "蒙古乃马真后": "Töregene Khatun (regent)",
+    "蒙古贵由汗": "Güyük Khan",
+    "蒙古海迷失后": "Oghul Qaimish (regent)",
+    "蒙古蒙哥汗": "Möngke Khan",
+    "蒙古中统": "Zhongtong (Mongol)",
+    "蒙古至元": "Zhiyuan (Mongol)"
   }
 };

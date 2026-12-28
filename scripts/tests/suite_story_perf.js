@@ -1208,7 +1208,7 @@ async function runStoryPerfSuite(ctx) {
 
     for (const [sid, title, maxPieces] of [
       ['s_yuan_b', '元', 3],
-      ['s_yuan_b', '天完 · 陈友谅', 1],
+      ['s_yuan_b', '天完 · 陈汉', 1],
       ['s_yuan_c', '元', 4],
       ['s_yuan_c', '吴（朱元璋）', 1],
       ['s_ming_0a', '北元', 1],
@@ -1256,8 +1256,8 @@ async function runStoryPerfSuite(ctx) {
     assert(
       snapshots.s_qin_d.polities.some((p) => p.title === '秦') &&
         snapshots.s_qin_d.polities.some((p) => p.title === '楚（怀王 · 项羽）') &&
-        snapshots.s_qin_d.polities.some((p) => p.title === '南越'),
-      's_qin_d (-207 BCE) must show Qin, Chu (King Huai & Xiang Yu), and Zhao Tuo Nanyue in Lingnan'
+        snapshots.s_qin_d.polities.some((p) => p.title === '南海（赵佗）'),
+      's_qin_d (-207 BCE) must show Qin, Chu (King Huai & Xiang Yu), and Zhao Tuo Nanhai in Lingnan'
     );
 
     // Southern Dynasties, Ten Kingdoms, Late Tang & Western Han curated milestone/landmark split
