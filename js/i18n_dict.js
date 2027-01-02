@@ -988,6 +988,10 @@ window.EN_LOCALE = {
       "Third Battle of Changsha won; Expeditionary Force loses in Burma and retreats to the Salween",
       "Changsha · Baoshan"
     ],
+    "roc:1944": [
+      "Japan launches Operation Ichi-Go across central China; Expeditionary Force retakes Tengchong",
+      "Hengyang · Tengchong"
+    ],
     "roc:1945": [
       "Victory over Japan: China formally recovers Taiwan Island and the Penghu Archipelago",
       "Taipei · Nanjing"
@@ -1288,10 +1292,6 @@ window.EN_LOCALE = {
       "Yongxi Northern Expedition fails; Yang Ye falls at Chenjiagu",
       "Shuozhou"
     ],
-    "beisong:1014": [
-      "Emperor Zhenzong elevates Yingtianfu of Songzhou to Southern Capital of Song",
-      "Nanjing Yingtianfu (Shangqiu)"
-    ],
     "beisong:1023": [
       "Official Jiaozi Bureau established in Chengdu, issuing first paper money",
       "Chengdu"
@@ -1331,6 +1331,10 @@ window.EN_LOCALE = {
     "nansong:1163": [
       "Emperor Xiaozong's Longxing Northern Expedition and Peace Accord",
       "Suzhou · Fuli"
+    ],
+    "nansong:1211": [
+      "Battle of Yehuling: Genghis Khan routs a Jin force reputed at 400,000, turning the war",
+      "Yehuling Ridge (Zhangbei)"
     ],
     "nansong:1215": [
       "Mongols take Zhongdu a year after Jin moved its capital to Bianjing; Hebei and Liaodong are lost",
@@ -1547,14 +1551,6 @@ window.EN_LOCALE = {
     "ming:1427": [
       "Emperor Xuanzong abolishes Jiaozhi and withdraws from Vietnam; Le Loi soon founds the Later Le",
       "Jiaozhi (Hanoi)"
-    ],
-    "tang:727": [
-      "Liangzhou governor Wang Junchuo defeats Tibet west of Qinghai, later slain by Uyghur raiders",
-      "Liangzhou"
-    ],
-    "tang:729": [
-      "Prince of Xin'an Li Yi captures Shibao Fortress from Tibet, securing the Hexi frontier",
-      "Shibao Fortress"
     ],
     "tang:733": [
       "Emperor Xuanzong divides the empire into Fifteen Kaiyuan Circuits under commissioners",
@@ -1788,16 +1784,8 @@ window.EN_LOCALE = {
       "Hehuang Campaign: Wang Hou and Tong Guan recover Qingtang and establish Xining Prefecture",
       "Xining (Qingtang)"
     ],
-    "ming:1479": [
-      "Wang Zhi and Zhu Yong join Joseon forces against the Jianzhou Jurchens in the Chenghua Campaign",
-      "Beijing · Hetu Ala"
-    ],
     "ming:1524": [
       "Great Rites Controversy: Jiajing Emperor flogs protesting officials at Left Shun Gate",
-      "Beijing"
-    ],
-    "qing:1813": [
-      "Guiyou Incident: Lin Qing’s rebels storm the Forbidden City to Longzong Gate and are repelled",
       "Beijing"
     ],
     "xihan:11": [
@@ -1880,10 +1868,6 @@ window.EN_LOCALE = {
       "Coup of Ganlu: marching against Sima Zhao after Sima Shi’s death, Cao Mao is slain at gate",
       "Luoyang"
     ],
-    "tang:707": [
-      "Jinglong Coup: Crown Prince Li Chongjun slays Wu Sansi with palace guards but falls in battle",
-      "Chang'an"
-    ],
     "tang:710": [
       "Tanglong Coup: Li Longji and Princess Taiping eliminate Empress Wei and restore Ruizong",
       "Chang'an"
@@ -1947,10 +1931,6 @@ window.EN_LOCALE = {
     "xihan:-167": [
       "Emperor Wen abolishes corporal punishment and land taxes, ushering in the Rule of Wen and Jing",
       "Chang'an"
-    ],
-    "xihan:-11": [
-      "Envoy Duan Huizong enters Wusun to quell strife and slay Fanqiu, stabilizing the Western Regions",
-      "Chigu (Issyk-Kul)"
     ],
     "xihan:24": [
       "Gengshi falters in Chang’an; Liu Xiu takes Hebei; Xin official Gongsun Shu & Dou Rong rise",
@@ -2048,17 +2028,9 @@ window.EN_LOCALE = {
       "Qianlong confines Western trade to Canton under the Thirteen Hongs (the Canton System)",
       "Canton (Guangzhou)"
     ],
-    "qing:1787": [
-      "Fuk'anggan relieves Zhuluo (renamed Jiayi); Lin Shuangwen's revolt ends in 1788",
-      "Jiayi (Zhuluo)"
-    ],
     "qing:1791": [
       "Cheng Weiyuan and Gao E print the 120-chapter Dream of the Red Chamber by movable type",
       "Beijing"
-    ],
-    "qing:1826": [
-      "Jahangir Khoja takes Kashgar; Changling marches west, restoring the oasis 1827",
-      "Kashgar"
     ],
     "qing:1839": [
       "Imperial Commissioner Lin Zexu destroys over 20,000 chests of opium at Humen in Guangdong",
@@ -2435,10 +2407,6 @@ window.EN_LOCALE = {
     "zhanguo:-293": [
       "Battle of Yique: Qin general Bai Qi crushes 240,000 Han-Wei coalition troops",
       "Yique (Longmen)"
-    ],
-    "xihan:-158": [
-      "Emperor Wen inspects Xiliu Camp and praises Zhou Yafu as a true general",
-      "Xiliu Camp (Xianyang)"
     ],
     "xihan:-145": [
       "Emperor Jing strips princely kingdoms of rule; Emperor Wu ascends in 141 BCE",
@@ -5374,6 +5342,7 @@ window.EN_LOCALE = {
     "吉安": "Ji'an",
     "三门峡": "Sanmenxia",
     "衡阳": "Hengyang",
+    "腾冲": "Tengchong",
     "绵阳三台": "Santai, Mianyang",
     "青海湖西（吐谷浑）": "West of Qinghai Lake (Tuyuhun)",
     "中天竺（南亚次大陆）": "Central India (South Asian Subcontinent)",
